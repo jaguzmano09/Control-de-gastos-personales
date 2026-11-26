@@ -19,15 +19,21 @@ export async function getExpenseLocationStatuses(supabase: SupabaseClient, perio
 }
 
 export async function getExpenseLocationStatusesWithYield(supabase: SupabaseClient, periodMonth: string) {
-  const [statuses, summary] = await Promise.all([
+  const [statuses, { data: accounts, error: accountsError }] = await Promise.all([
     getExpenseLocationStatuses(supabase, periodMonth),
-    getMonthSummary(supabase, periodMonth),
+    supabase.from('accounts').select('currency_code'),
   ])
+  if (accountsError) throw accountsError
+  const currencies = Array.from(new Set((accounts ?? []).map((account) => account.currency_code)))
+  const summaries = await Promise.all(currencies.map((currency) => getMonthSummary(supabase, periodMonth, currency)))
 
-  return addEstimatedYieldToExpenseStatuses(statuses, summary)
+  return addEstimatedYieldToExpenseStatuses(statuses, {
+    yieldByWallet: new Map(summaries.flatMap((summary) => Array.from(summary.yieldByWallet.entries()))),
+    yieldByAccount: new Map(summaries.flatMap((summary) => Array.from(summary.yieldByAccount.entries()))),
+  })
 }
 
-export function addEstimatedYieldToExpenseStatuses(statuses: ExpenseLocationStatus[], summary: MonthSummary) {
+export function addEstimatedYieldToExpenseStatuses(statuses: ExpenseLocationStatus[], summary: Pick<MonthSummary, 'yieldByWallet' | 'yieldByAccount'>) {
   return statuses.map((status): ExpenseLocationStatusWithYield => {
     const estimated_yield = status.location_type === 'wallet'
       ? summary.yieldByWallet.get(status.location_id) ?? 0

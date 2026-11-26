@@ -1,13 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { calculateDailyYield } from '@/lib/yield-calculation'
 import { hasValidCronAuthorization } from '@/lib/security/cron-auth'
+import { todayInBogota } from '@/lib/date-utils'
+import { positiveRollover } from '@/lib/finance/rollover'
 
 const internalErrorResponse = () => NextResponse.json({ error: 'Internal server error' }, { status: 500 })
 
 function currentMonthStart() {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
+  return `${todayInBogota().slice(0, 7)}-01`
 }
 
 function previousMonthOf(dateStr: string) {
@@ -38,12 +38,11 @@ export async function GET(request: NextRequest) {
   ] = await Promise.all([
     supabase
       .from('wallet_budgets')
-      .select('id, user_id, wallet_id, account_id, total_budget, rollover_amount')
+      .select('id, user_id, wallet_id, account_id, assigned_amount, total_budget, rollover_amount')
       .eq('period_month', previousMonth),
     supabase
       .from('accounts')
-      .select('id, user_id, has_wallets')
-      .eq('is_active', true),
+      .select('id, user_id, has_wallets, is_active, currency_code'),
     supabase
       .from('wallets')
       .select('id, user_id, account_id')
@@ -66,6 +65,7 @@ export async function GET(request: NextRequest) {
     wallet_id: string | null
     account_id: string | null
     total_budget: number | null
+    assigned_amount: number
     rollover_amount: number
   }
   const previousBudgets = [...(previousBudgetsData ?? [])] as RolloverBudget[]
@@ -74,10 +74,12 @@ export async function GET(request: NextRequest) {
   )
   const destinations = [
     ...(accounts ?? [])
-      .filter((account) => !account.has_wallets)
+      .filter((account) => account.is_active && !account.has_wallets)
       .map((account) => ({ user_id: account.user_id, wallet_id: null, account_id: account.id })),
     ...(wallets ?? []).map((wallet) => ({ user_id: wallet.user_id, wallet_id: wallet.id, account_id: null })),
   ]
+  const currencyByAccountId = new Map((accounts ?? []).map((account) => [account.id, account.currency_code]))
+  const accountIdByWalletId = new Map((wallets ?? []).map((wallet) => [wallet.id, wallet.account_id]))
 
   for (const destination of destinations) {
     const key = `${destination.user_id}:${destination.wallet_id ?? `account:${destination.account_id}`}`
@@ -93,7 +95,7 @@ export async function GET(request: NextRequest) {
         assigned_amount: 0,
         rollover_amount: 0,
       })
-      .select('id, user_id, wallet_id, account_id, total_budget, rollover_amount')
+      .select('id, user_id, wallet_id, account_id, assigned_amount, total_budget, rollover_amount')
       .single()
 
     if (createBudgetError) {
@@ -110,9 +112,10 @@ export async function GET(request: NextRequest) {
     category_id: string | null
     category_name: string | null
     category_status: 'assigned' | 'manual_selection_required'
-    yield_amount: number
   }> = []
   const categoryRollovers = new Map<string, number>()
+  type TransferRow = { amount: number; destination_amount: number | null; wallet_id: string | null; account_id: string; destination_wallet_id: string | null; destination_account_id: string | null }
+  const transferRowsByUser = new Map<string, TransferRow[]>()
   for (const budget of previousBudgets ?? []) {
     let spentQuery = supabase
       .from('transactions')
@@ -136,62 +139,35 @@ export async function GET(request: NextRequest) {
     const savingsNet = (spentRows ?? [])
       .filter((row) => row.type === 'Ahorro')
       .reduce((sum, row) => sum + (row.savings_operation === 'ingreso' ? Number(row.amount) : -Number(row.amount)), 0)
-    const { data: yieldConfig, error: yieldConfigError } = await supabase
-      .from('yield_configs')
-      .select('id, start_date, is_active')
-      .eq('user_id', budget.user_id)
-      .eq('is_active', true)
-      .match(budget.wallet_id ? { wallet_id: budget.wallet_id } : { account_id: budget.account_id })
-      .maybeSingle()
-    if (yieldConfigError) {
-      return internalErrorResponse()
-    }
-
-    let yieldAmount = 0
-    if (yieldConfig) {
-      const { data: yieldRates, error: yieldRatesError } = await supabase
-        .from('yield_rates')
-        .select('ea_percent, valid_from')
-        .eq('config_id', yieldConfig.id)
-        .order('valid_from')
-      if (yieldRatesError) {
-        return internalErrorResponse()
+    if (!transferRowsByUser.has(budget.user_id)) {
+      const rows: TransferRow[] = []
+      for (let from = 0; ; from += 500) {
+        const { data, error } = await supabase.from('transactions')
+          .select('amount, destination_amount, wallet_id, account_id, destination_wallet_id, destination_account_id')
+          .eq('user_id', budget.user_id)
+          .eq('type', 'Transferencia')
+          .eq('status', 'confirmada')
+          .gte('occurred_at', previousMonth)
+          .lt('occurred_at', currentMonth)
+          .order('id')
+          .range(from, from + 499)
+        if (error) return internalErrorResponse()
+        rows.push(...(data ?? []))
+        if (!data || data.length < 500) break
       }
-
-      let yieldTransactionsQuery = supabase
-        .from('transactions')
-        .select('occurred_at, amount, type, savings_operation, wallet_id, account_id')
-        .eq('user_id', budget.user_id)
-        .gte('occurred_at', previousMonth)
-        .lt('occurred_at', currentMonth)
-        .eq('status', 'confirmada')
-      yieldTransactionsQuery = budget.wallet_id
-        ? yieldTransactionsQuery.eq('wallet_id', budget.wallet_id)
-        : yieldTransactionsQuery.eq('account_id', budget.account_id!).is('wallet_id', null)
-      const { data: yieldTransactions, error: yieldTransactionsError } = await yieldTransactionsQuery
-      if (yieldTransactionsError) {
-        return internalErrorResponse()
-      }
-
-      yieldAmount = calculateDailyYield({
-        openingBalance: Number(budget.rollover_amount),
-        periodStart: previousMonth,
-        periodEnd: currentMonth,
-        activationDate: yieldConfig.start_date,
-        movements: (yieldTransactions ?? []).map((transaction) => ({
-          date: transaction.occurred_at.slice(0, 10),
-          amount: transaction.type === 'Ingreso' || (transaction.type === 'Ahorro' && transaction.savings_operation === 'ingreso')
-            ? Number(transaction.amount)
-            : -Number(transaction.amount),
-        })),
-        rates: (yieldRates ?? []).map((rate) => ({
-          eaPercent: Number(rate.ea_percent),
-          validFrom: rate.valid_from,
-        })),
-      })
+      transferRowsByUser.set(budget.user_id, rows)
     }
-
-    const leftover = Math.max(Number(budget.total_budget) - spent + savingsNet + yieldAmount, 0)
+    const transferRows = transferRowsByUser.get(budget.user_id) ?? []
+    const transferOut = transferRows
+      .filter((row) => budget.wallet_id ? row.wallet_id === budget.wallet_id : row.account_id === budget.account_id && !row.wallet_id)
+      .reduce((sum, row) => sum + Number(row.amount), 0)
+    const transferIn = transferRows
+      .filter((row) => budget.wallet_id ? row.destination_wallet_id === budget.wallet_id : row.destination_account_id === budget.account_id && !row.destination_wallet_id)
+      .reduce((sum, row) => sum + Number(row.destination_amount ?? row.amount), 0)
+    const fundedAmount = Number(budget.total_budget ?? (Number(budget.assigned_amount) + Number(budget.rollover_amount)))
+    const leftover = positiveRollover({ funded: fundedAmount, spent, savingsNet, transferIn, transferOut })
+    const budgetAccountId = budget.account_id ?? accountIdByWalletId.get(budget.wallet_id ?? '')
+    const isCopBudget = budgetAccountId ? currencyByAccountId.get(budgetAccountId) === 'COP' : false
     const categoryIdsInSpent = Array.from(new Set(
       (spentRows ?? [])
         .filter((row) => (row.type === 'Gasto' || row.type === 'Ahorro') && row.category_id)
@@ -242,7 +218,7 @@ export async function GET(request: NextRequest) {
       return internalErrorResponse()
     }
 
-    if (leftover > 0) {
+    if (leftover > 0 && isCopBudget) {
       const { error: reviewError } = await supabase
         .from('budget_rollover_reviews')
         .upsert({
@@ -284,7 +260,6 @@ export async function GET(request: NextRequest) {
       category_id: categoryId,
       category_name: null,
       category_status: categoryId ? 'assigned' : 'manual_selection_required',
-      yield_amount: yieldAmount,
     })
   }
 

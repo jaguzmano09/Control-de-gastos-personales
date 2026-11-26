@@ -4,10 +4,7 @@ import { updateCategoryBudgetThreshold } from '@/lib/actions/budgets'
 import { currentYearMonth, yearMonthToDate } from '@/lib/date-utils'
 import { MonthSelector } from '@/components/MonthSelector'
 import { getCategoryLocationBudgets } from '@/lib/data/category-location-budgets'
-
-function formatCOP(amount: number) {
-  return amount.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })
-}
+import { formatMoney } from '@/lib/finance/currency'
 
 const inputClass = 'input mt-1 w-20'
 
@@ -21,16 +18,21 @@ export default async function PresupuestoCategoriasPage({
   const periodMonth = yearMonthToDate(yearMonth)
 
   const supabase = await createClient()
-  const summaryPromise = getMonthSummary(supabase, periodMonth)
-  const locationBudgetsPromise = getCategoryLocationBudgets(supabase, periodMonth, summaryPromise)
-
-  const [{ data: categories }, { data: budgets }, locationBudgets] = await Promise.all([
+  const [{ data: categories }, { data: budgets }, { data: accounts }] = await Promise.all([
     supabase.from('categories').select('id, name, is_active').order('name'),
     supabase.from('category_budgets').select('category_id, alert_threshold_percent').eq('period_month', periodMonth),
-    locationBudgetsPromise,
+    supabase.from('accounts').select('currency_code'),
   ])
+  const currencies = Array.from(new Set(['COP', ...(accounts ?? []).map((account) => account.currency_code)]))
+  const allocations = await Promise.all(currencies.map(async (currency) => {
+    const summaryPromise = getMonthSummary(supabase, periodMonth, currency)
+    return [currency, await getCategoryLocationBudgets(supabase, periodMonth, summaryPromise, currency)] as const
+  }))
+  const locationBudgetsByCurrency = new Map(allocations)
+  const visibleEntries = currencies.flatMap((currency) => (categories ?? [])
+    .filter((category) => locationBudgetsByCurrency.get(currency)?.has(category.id) || (currency === 'COP' && category.is_active))
+    .map((category) => ({ category, currency, allocation: locationBudgetsByCurrency.get(currency)?.get(category.id) })))
   const budgetByCategory = new Map((budgets ?? []).map((b) => [b.category_id, b]))
-  const visibleCategories = (categories ?? []).filter((category) => category.is_active || locationBudgets.has(category.id))
 
   return (
     <div className="max-w-6xl">
@@ -51,15 +53,14 @@ export default async function PresupuestoCategoriasPage({
       <div className="mt-7 overflow-hidden rounded-2xl border border-black/10 bg-white shadow-sm">
         <div className="grid divide-y divide-black/5 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           <SummaryCard label="Categorías" value={(categories ?? []).filter((category) => category.is_active).length.toString()} detail="activas" />
-          <SummaryCard label="Con presupuesto" value={Array.from(locationBudgets.values()).filter((budget) => budget.budget > 0).length.toString()} detail="este mes" />
-          <SummaryCard label="Con alertas" value={(budgets ?? []).filter((budget) => budget.alert_threshold_percent !== null && locationBudgets.has(budget.category_id)).length.toString()} detail="configuradas" />
+          <SummaryCard label="Con presupuesto" value={visibleEntries.filter((item) => (item.allocation?.budget ?? 0) > 0).length.toString()} detail="categoría y moneda este mes" />
+          <SummaryCard label="Con alertas" value={visibleEntries.filter((item) => budgetByCategory.get(item.category.id)?.alert_threshold_percent !== null && budgetByCategory.has(item.category.id)).length.toString()} detail="configuradas" />
         </div>
       </div>
 
       <div className="mt-7 grid gap-5 lg:grid-cols-2">
-        {visibleCategories.map((category) => {
+        {visibleEntries.map(({ category, currency, allocation }) => {
           const budget = budgetByCategory.get(category.id)
-          const allocation = locationBudgets.get(category.id)
           const assigned = allocation?.assigned ?? 0
           const rollover = allocation?.rollover ?? 0
           const totalBudget = allocation?.budget ?? 0
@@ -72,14 +73,14 @@ export default async function PresupuestoCategoriasPage({
           const isOverThreshold = !isOverBudget && threshold !== undefined && totalBudget > 0 && (spent / totalBudget) * 100 >= threshold
 
           return (
-            <div key={category.id} className="surface-card overflow-hidden">
+            <div key={`${category.id}:${currency}`} className="surface-card overflow-hidden">
               <div className="flex items-start justify-between gap-4 border-b border-ledger-line/70 bg-gradient-to-br from-white via-white to-ledger-green/5 p-5">
                 <div>
-                  <p className="text-base font-semibold text-ledger-text">{category.name}{!category.is_active && <span className="ml-2 text-xs font-normal text-ledger-muted">Archivada</span>}</p>
+                  <p className="text-base font-semibold text-ledger-text">{category.name} <span className="text-xs font-medium text-ledger-muted">· {currency}</span>{!category.is_active && <span className="ml-2 text-xs font-normal text-ledger-muted">Archivada</span>}</p>
                   <p className="mt-1 text-xs text-ledger-muted">{allocation?.locations ? `${allocation.locations} cuenta(s) o bolsillo(s) · ${percent.toFixed(0)}% utilizado` : 'Sin cuenta o bolsillo asociado'}</p>
                 </div>
                 <div className="text-right">
-                  <p className={`text-lg font-semibold ${remaining >= 0 ? 'text-ledger-green' : 'text-red-700'}`}>{formatCOP(remaining)}</p>
+                  <p className={`text-lg font-semibold ${remaining >= 0 ? 'text-ledger-green' : 'text-red-700'}`}>{formatMoney(remaining, currency)}</p>
                   <p className="text-[11px] text-ledger-muted">restante</p>
                 </div>
               </div>
@@ -87,7 +88,7 @@ export default async function PresupuestoCategoriasPage({
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-ledger-muted">Balance de movimientos</span>
                   <span className={isOverBudget ? 'font-medium text-red-700' : isOverThreshold ? 'font-medium text-amber-700' : 'font-medium text-ledger-text'}>
-                  Transferencias + rendimiento: {formatCOP(movement)}
+                  Transferencias + rendimiento: {formatMoney(movement, currency)}
                   </span>
                 </div>
                 <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-ledger-line/60">
@@ -97,12 +98,12 @@ export default async function PresupuestoCategoriasPage({
                   />
                 </div>
                 <div className="mt-5 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 xl:grid-cols-6">
-                <Metric label="Presupuesto" value={assigned} />
-                <Metric label="Sobrante" value={rollover} />
-                <Metric label="Gastos" value={spent} />
-                <Metric label="Transferencias netas" value={allocation?.transferMovement ?? 0} />
-                <Metric label="Rendimiento estimado" value={allocation?.yieldAmount ?? 0} positive />
-                <Metric label="Disponible" value={remaining} positive={remaining >= 0} negative={remaining < 0} />
+                <Metric label="Presupuesto" value={assigned} currency={currency} />
+                <Metric label="Sobrante" value={rollover} currency={currency} />
+                <Metric label="Gastos" value={spent} currency={currency} />
+                <Metric label="Transferencias netas" value={allocation?.transferMovement ?? 0} currency={currency} />
+                <Metric label="Rendimiento estimado" value={allocation?.yieldAmount ?? 0} positive currency={currency} />
+                <Metric label="Disponible" value={remaining} positive={remaining >= 0} negative={remaining < 0} currency={currency} />
                 </div>
               {isOverBudget && <p className="mt-2 text-xs text-red-700">Superaste el presupuesto de esta categoría.</p>}
               {isOverThreshold && <p className="mt-2 text-xs text-amber-700">Cruzaste el umbral de alerta ({threshold}%).</p>}
@@ -136,11 +137,11 @@ function SummaryCard({ label, value, detail }: { label: string; value: string; d
   )
 }
 
-function Metric({ label, value, positive = false, negative = false }: { label: string; value: number; positive?: boolean; negative?: boolean }) {
+function Metric({ label, value, positive = false, negative = false, currency }: { label: string; value: number; positive?: boolean; negative?: boolean; currency: string }) {
   return (
     <div className="rounded-sm bg-black/[0.03] px-2 py-1.5">
       <p className="text-ledger-muted">{label}</p>
-      <p className={`mt-0.5 ${positive ? 'text-ledger-green' : negative ? 'text-red-700' : 'text-ledger-text'}`}>{formatCOP(value)}</p>
+      <p className={`mt-0.5 ${positive ? 'text-ledger-green' : negative ? 'text-red-700' : 'text-ledger-text'}`}>{formatMoney(value, currency)}</p>
     </div>
   )
 }

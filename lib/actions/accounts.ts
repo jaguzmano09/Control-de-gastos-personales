@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { isSupportedCurrency } from '@/lib/finance/currency'
 
 export async function createAccount(formData: FormData) {
   const supabase = await createClient()
@@ -11,9 +12,11 @@ export async function createAccount(formData: FormData) {
 
   const name = (formData.get('name') as string)?.trim()
   const has_wallets = formData.get('has_wallets') === 'true'
+  const currency_code = String(formData.get('currency_code') ?? 'COP').trim().toUpperCase()
   if (!name) throw new Error('El nombre de la cuenta es obligatorio')
+  if (!isSupportedCurrency(currency_code)) redirect('/cuentas?error=' + encodeURIComponent('Selecciona una moneda válida para la cuenta.'))
 
-  const { error } = await supabase.from('accounts').insert({ user_id: user.id, name, category_id: null, has_wallets })
+  const { error } = await supabase.from('accounts').insert({ user_id: user.id, name, category_id: null, has_wallets, currency_code })
   if (error) throw error
 
   revalidatePath('/cuentas')

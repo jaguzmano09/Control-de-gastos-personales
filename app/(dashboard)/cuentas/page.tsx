@@ -14,10 +14,11 @@ import { getMonthSummary } from '@/lib/data/dashboard'
 import { currentYearMonth, yearMonthToDate } from '@/lib/date-utils'
 import { MonthSelector } from '@/components/MonthSelector'
 import { updateWalletBudgetThreshold } from '@/lib/actions/budgets'
+import { formatMoney } from '@/lib/finance/currency'
 
 const inputClass = 'input mt-1 w-full'
 
-type Account = { id: string; name: string; category_id: string | null; has_wallets: boolean; is_active: boolean }
+type Account = { id: string; name: string; category_id: string | null; has_wallets: boolean; is_active: boolean; currency_code: string }
 type Wallet = {
   id: string
   name: string
@@ -42,10 +43,6 @@ type MonthlyBudget = {
   alert_threshold_percent: number | null
 }
 
-function formatCOP(amount: number) {
-  return amount.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })
-}
-
 export default async function CuentasPage({
   searchParams,
 }: {
@@ -56,16 +53,22 @@ export default async function CuentasPage({
   const supabase = await createClient()
   const periodMonth = yearMonthToDate(yearMonth)
 
-  const [{ data: accountsData }, { data: walletsData }, { data: yieldConfigsData }, { data: yieldRatesData }, locationStatusesRaw, { data: budgetsData }, summary] = await Promise.all([
-    supabase.from('accounts').select('id, name, category_id, has_wallets, is_active').order('name'),
+  const [{ data: accountsData }, { data: walletsData }, { data: yieldConfigsData }, { data: yieldRatesData }, locationStatusesRaw, { data: budgetsData }] = await Promise.all([
+    supabase.from('accounts').select('id, name, category_id, has_wallets, is_active, currency_code').order('name'),
     supabase.from('wallets').select('id, name, account_id, category_id, is_active').order('name'),
     supabase.from('yield_configs').select('id, account_id, wallet_id, start_date, is_active'),
     supabase.from('yield_rates').select('id, config_id, ea_percent, valid_from').order('valid_from', { ascending: false }),
     getExpenseLocationStatuses(supabase, periodMonth),
     supabase.from('wallet_budgets').select('wallet_id, account_id, assigned_amount, rollover_amount, total_budget, alert_threshold_percent').eq('period_month', periodMonth),
-    getMonthSummary(supabase, periodMonth),
   ])
-  const locationStatuses = addEstimatedYieldToExpenseStatuses(locationStatusesRaw, summary)
+  const currencies = Array.from(new Set((accountsData ?? []).map((account) => account.currency_code)))
+  const summaries = await Promise.all(currencies.map(async (currency) => [currency, await getMonthSummary(supabase, periodMonth, currency)] as const))
+  const summaryByCurrency = new Map(summaries)
+  const allCurrencyYield = {
+    yieldByWallet: new Map(summaries.flatMap(([, item]) => Array.from(item.yieldByWallet.entries()))),
+    yieldByAccount: new Map(summaries.flatMap(([, item]) => Array.from(item.yieldByAccount.entries()))),
+  }
+  const locationStatuses = addEstimatedYieldToExpenseStatuses(locationStatusesRaw, allCurrencyYield)
   const accounts = accountsData as Account[] | null
   const wallets = walletsData as Wallet[] | null
   const yieldConfigs = yieldConfigsData as YieldConfig[] | null
@@ -128,6 +131,7 @@ export default async function CuentasPage({
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-lg font-semibold text-ledger-text">{account.name}</h2>
+                    <span className="rounded-full bg-black/[0.05] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-ledger-text">{account.currency_code}</span>
                     <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${account.is_active ? 'bg-ledger-green/10 text-ledger-green' : 'bg-black/5 text-ledger-muted'}`}>
                       {account.is_active ? 'Activa' : 'Inactiva'}
                     </span>
@@ -135,7 +139,7 @@ export default async function CuentasPage({
                   <p className="mt-1 text-xs text-ledger-muted">
                     {account.has_wallets ? 'El saldo se organiza por bolsillos' : 'El saldo pertenece directamente a esta cuenta'}
                   </p>
-                  {!account.has_wallets && <LocationSummary status={statusByTarget.get(`account:${account.id}`)} budget={budgetByTarget.get(`account:${account.id}`)} locationId={account.id} spent={summary.accountById.get(account.id)?.gasto ?? 0} transferMovement={(summary.accountById.get(account.id)?.transferIn ?? 0) - (summary.accountById.get(account.id)?.transferOut ?? 0)} yieldAmount={summary.yieldByAccount.get(account.id) ?? 0} periodMonth={periodMonth} isActive={account.is_active} />}
+                  {!account.has_wallets && <LocationSummary status={statusByTarget.get(`account:${account.id}`)} budget={budgetByTarget.get(`account:${account.id}`)} locationId={account.id} spent={summaryByCurrency.get(account.currency_code)?.accountById.get(account.id)?.gasto ?? 0} transferMovement={(summaryByCurrency.get(account.currency_code)?.accountById.get(account.id)?.transferIn ?? 0) - (summaryByCurrency.get(account.currency_code)?.accountById.get(account.id)?.transferOut ?? 0)} yieldAmount={summaryByCurrency.get(account.currency_code)?.yieldByAccount.get(account.id) ?? 0} periodMonth={periodMonth} isActive={account.is_active} currencyCode={account.currency_code} />}
                 </div>
               </div>
               <form action={toggleAccountActive}>
@@ -182,7 +186,7 @@ export default async function CuentasPage({
                           config={config}
                           rates={config ? ratesByConfig.get(config.id) ?? [] : []}
                         />
-                        <LocationSummary status={statusByTarget.get(`wallet:${wallet.id}`)} budget={budgetByTarget.get(`wallet:${wallet.id}`)} locationId={wallet.id} walletId={wallet.id} spent={summary.gastoByWallet.get(wallet.id) ?? 0} transferMovement={summary.transferByWallet.get(wallet.id) ?? 0} yieldAmount={summary.yieldByWallet.get(wallet.id) ?? 0} periodMonth={periodMonth} isActive={wallet.is_active} />
+                        <LocationSummary status={statusByTarget.get(`wallet:${wallet.id}`)} budget={budgetByTarget.get(`wallet:${wallet.id}`)} locationId={wallet.id} walletId={wallet.id} spent={summaryByCurrency.get(account.currency_code)?.gastoByWallet.get(wallet.id) ?? 0} transferMovement={summaryByCurrency.get(account.currency_code)?.transferByWallet.get(wallet.id) ?? 0} yieldAmount={summaryByCurrency.get(account.currency_code)?.yieldByWallet.get(wallet.id) ?? 0} periodMonth={periodMonth} isActive={wallet.is_active} currencyCode={account.currency_code} />
                       </li>
                     )
                   })}
@@ -218,10 +222,15 @@ export default async function CuentasPage({
             <p className="mt-1 text-xs leading-5 text-ledger-muted">Crea una nueva cuenta y define desde el inicio si manejará bolsillos.</p>
           </div>
         </div>
-        <form action={createAccount} className="mt-5 grid gap-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+        <form action={createAccount} className="mt-5 grid gap-4 sm:grid-cols-[1fr_7rem_auto_auto] sm:items-end">
           <label className="text-xs font-medium text-ledger-muted">
             Nombre de la cuenta
             <input name="name" required className={inputClass} placeholder="Ej. Banco principal" />
+          </label>
+          <label className="text-xs font-medium text-ledger-muted">
+            Moneda
+            <input name="currency_code" list="account-currencies" defaultValue="COP" required maxLength={5} pattern="[A-Za-z]{3,5}" autoCapitalize="characters" className={inputClass} aria-describedby="account-currency-help" />
+            <datalist id="account-currencies"><option value="COP" /><option value="USD" /><option value="EUR" /><option value="USDC" /></datalist>
           </label>
           <label className="flex min-h-10 items-center gap-2 rounded-lg border border-black/10 px-3 text-xs text-ledger-muted">
             <input type="checkbox" name="has_wallets" value="true" />
@@ -229,6 +238,7 @@ export default async function CuentasPage({
           </label>
           <button type="submit" className="btn btn-primary">Crear cuenta</button>
         </form>
+        <p id="account-currency-help" className="mt-3 text-xs text-ledger-muted">Usa el código de la moneda real de la cuenta. Los bolsillos conservan esa misma moneda; el saldo de Airtm P2P puede registrarse como USDC.</p>
       </section>
     </div>
   )
@@ -244,6 +254,7 @@ function LocationSummary({
   yieldAmount,
   periodMonth,
   isActive,
+  currencyCode,
 }: {
   status?: ExpenseLocationStatusWithYield
   budget?: MonthlyBudget
@@ -254,6 +265,7 @@ function LocationSummary({
   yieldAmount: number
   periodMonth: string
   isActive: boolean
+  currencyCode: string
 }) {
   const assigned = Number(budget?.assigned_amount ?? 0)
   const rollover = Number(budget?.rollover_amount ?? 0)
@@ -284,16 +296,16 @@ function LocationSummary({
       </div>
 
       <dl className="grid grid-cols-2 divide-x divide-y divide-black/[0.06] sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
-        <SummaryMetric label="Presupuesto" value={total} />
-        <SummaryMetric label="Gastado" value={spent} />
-        <SummaryMetric label="Transferencias" value={transferMovement} />
-        <SummaryMetric label="Rendimiento estimado" value={yieldAmount} />
-        <SummaryMetric label="Disponible" value={available} emphasized />
+        <SummaryMetric label="Presupuesto" value={total} currencyCode={currencyCode} />
+        <SummaryMetric label="Gastado" value={spent} currencyCode={currencyCode} />
+        <SummaryMetric label="Transferencias" value={transferMovement} currencyCode={currencyCode} />
+        <SummaryMetric label="Rendimiento estimado" value={yieldAmount} currencyCode={currencyCode} />
+        <SummaryMetric label="Disponible" value={available} emphasized currencyCode={currencyCode} />
         <SummaryMetric label="Uso del presupuesto" value={percent} percent />
       </dl>
 
       <p className="border-t border-black/[0.06] py-2.5 text-xs text-ledger-muted">
-        Asignado {formatCOP(assigned)} · Sobrante {formatCOP(rollover)}
+        Asignado {formatMoney(assigned, currencyCode)} · Sobrante {formatMoney(rollover, currencyCode)}
         {threshold !== undefined ? ` · Alerta ${threshold}%` : ''}
       </p>
       {total > 0 && (
@@ -318,11 +330,11 @@ function LocationSummary({
   )
 }
 
-function SummaryMetric({ label, value, emphasized = false, percent = false }: { label: string; value: number; emphasized?: boolean; percent?: boolean }) {
+function SummaryMetric({ label, value, emphasized = false, percent = false, currencyCode = 'COP' }: { label: string; value: number; emphasized?: boolean; percent?: boolean; currencyCode?: string }) {
   return <div className="min-w-0 px-3 py-3">
     <dt className="min-h-8 whitespace-normal break-words text-[10px] font-medium leading-4 text-ledger-muted">{label}</dt>
     <dd className={`mt-1 whitespace-normal break-words text-sm font-semibold tabular-nums ${emphasized ? value < 0 ? 'text-red-700' : 'text-ledger-green' : 'text-ledger-text'}`}>
-      {percent ? `${value.toFixed(0)}%` : formatCOP(value)}
+      {percent ? `${value.toFixed(0)}%` : formatMoney(value, currencyCode)}
     </dd>
   </div>
 }

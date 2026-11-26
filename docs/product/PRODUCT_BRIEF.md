@@ -28,6 +28,7 @@ Source: owner feedback, roadmap v2, and repository assessment. This brief does n
 | D18 | Replace the current product name and logo from scratch. Build the wider identity around the selected name/logo, while critically assessing which existing visual assets merit adaptation rather than preserving or discarding them by default. | Owner feedback on identity direction |
 | D19 | Product language should be financially precise while remaining calm, empathetic, and nonjudgmental. | Owner feedback on tone |
 | D20 | Explore a read-only conversational financial assistant as a product opportunity. It is not approved for implementation or external-model processing; privacy, evidence, and free-resource constraints apply. | Owner proposal and current free-only/privacy requirements |
+| D21 | Allow personal accounts in currencies other than COP, independent of provider. A cross-currency transfer must show the relationship between the debited and received amounts so a P2P exchange can be checked. | Owner's Airtm example and explicit clarification that the feature must support any account in another currency |
 
 ## Product definition
 

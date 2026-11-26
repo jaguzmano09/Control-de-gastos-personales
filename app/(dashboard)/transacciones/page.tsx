@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import Link from 'next/link'
 import type { Database } from '@/src/types/database.types'
+import { formatMoney } from '@/lib/finance/currency'
 
 type TransactionType = Database['public']['Enums']['transaction_type']
 type TransactionStatus = Database['public']['Enums']['transaction_status']
@@ -13,6 +14,7 @@ interface Category {
 interface Account {
   id: string
   name: string
+  currency_code: string
 }
 
 interface Transaction {
@@ -21,6 +23,8 @@ interface Transaction {
   type: string
   description: string | null
   amount: number
+  destination_amount: number | null
+  account_id: string
   status: string
   destination_account_id: string | null
   destination_wallet_id: string | null
@@ -34,14 +38,6 @@ interface Transaction {
   wallets: {
     name: string
   } | null
-}
-
-function formatCOP(amount: number) {
-  return amount.toLocaleString('es-CO', {
-    style: 'currency',
-    currency: 'COP',
-    maximumFractionDigits: 0,
-  })
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -100,12 +96,11 @@ export default async function TransaccionesPage({
       .select('id, name')
       .order('name'),
 
-    supabase.from('wallets').select('id, name').eq('is_active', true),
-
     supabase
       .from('accounts')
-      .select('id, name')
+      .select('id, name, currency_code')
       .order('name'),
+    supabase.from('wallets').select('id, name').eq('is_active', true),
   ])
 
   const categories = (rawCategories ?? []) as Category[]
@@ -121,7 +116,7 @@ export default async function TransaccionesPage({
   let query = supabase
     .from('transactions')
     .select(
-      'id, occurred_at, type, description, amount, status, destination_account_id, destination_wallet_id, destination_category_id, categories:categories!transactions_category_id_fkey(name), accounts:accounts!transactions_account_id_fkey(name), wallets:wallets!transactions_wallet_id_fkey(name)'
+      'id, occurred_at, type, description, amount, destination_amount, account_id, status, destination_account_id, destination_wallet_id, destination_category_id, categories:categories!transactions_category_id_fkey(name), accounts:accounts!transactions_account_id_fkey(name), wallets:wallets!transactions_wallet_id_fkey(name)'
     )
     .order('occurred_at', { ascending: false })
     .limit(300)
@@ -161,6 +156,7 @@ export default async function TransaccionesPage({
 
   const transactions = (rawTransactions ?? []) as unknown as Transaction[]
   const accountNameById = new Map(accounts.map((account) => [account.id, account.name]))
+  const currencyByAccountId = new Map(accounts.map((account) => [account.id, account.currency_code]))
   const walletNameById = new Map((rawWallets ?? []).map((wallet) => [wallet.id, wallet.name]))
   const categoryNameById = new Map(categories.map((category) => [category.id, category.name]))
 
@@ -350,7 +346,7 @@ export default async function TransaccionesPage({
                 </td>
 
                 <td className="py-2 pr-4 text-ledger-text">
-                  {t.type}
+                  {t.type === 'Transferencia' && t.destination_amount !== null ? 'Cambio de moneda' : t.type}
                 </td>
 
                 <td className="py-2 pr-4 text-ledger-text">
@@ -372,7 +368,8 @@ export default async function TransaccionesPage({
                 </td>
 
                 <td className="py-2 pr-4 text-right text-ledger-text">
-                  {formatCOP(Number(t.amount))}
+                  <span>{formatMoney(Number(t.amount), currencyByAccountId.get(t.account_id) ?? 'COP')}</span>
+                  {t.destination_amount !== null && t.destination_account_id && <div className="text-xs text-ledger-muted">→ {formatMoney(Number(t.destination_amount), currencyByAccountId.get(t.destination_account_id) ?? 'COP')}</div>}
                 </td>
 
                 <td className="py-2 pr-4">

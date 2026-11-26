@@ -24,6 +24,7 @@ export type Database = {
         Row: {
           category_id: string | null
           created_at: string
+          currency_code: string
           has_wallets: boolean
           id: string
           is_active: boolean
@@ -34,6 +35,7 @@ export type Database = {
         Insert: {
           category_id?: string | null
           created_at?: string
+          currency_code?: string
           has_wallets?: boolean
           id?: string
           is_active?: boolean
@@ -44,6 +46,7 @@ export type Database = {
         Update: {
           category_id?: string | null
           created_at?: string
+          currency_code?: string
           has_wallets?: boolean
           id?: string
           is_active?: boolean
@@ -763,6 +766,7 @@ export type Database = {
           created_at: string
           description: string | null
           destination_account_id: string | null
+          destination_amount: number | null
           destination_category_id: string | null
           destination_wallet_id: string | null
           external_reference: string | null
@@ -788,6 +792,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           destination_account_id?: string | null
+          destination_amount?: number | null
           destination_category_id?: string | null
           destination_wallet_id?: string | null
           external_reference?: string | null
@@ -813,6 +818,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           destination_account_id?: string | null
+          destination_amount?: number | null
           destination_category_id?: string | null
           destination_wallet_id?: string | null
           external_reference?: string | null

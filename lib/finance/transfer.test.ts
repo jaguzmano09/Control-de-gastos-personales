@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { applyTransferDelta, getTransferLocationError } from './transfer.ts'
+import { effectiveExchangeRate, formatExchangeRate, isSupportedCurrency } from './currency.ts'
 
 test('transfer conserves the total across two accounts and their allocations', () => {
   const accounts = new Map([['a', 20000], ['b', 15000]])
@@ -32,4 +33,32 @@ test('transfer requires distinct fully selected locations', () => {
   assert.match(getTransferLocationError(pocketed, pocketed) ?? '', /diferentes/)
   assert.match(getTransferLocationError(pocketed, { accountId: 'a', hasWallets: true }) ?? '', /destino/)
   assert.equal(getTransferLocationError(pocketed, { accountId: 'a', walletId: 'daily', hasWallets: true }), null)
+})
+
+test('currency conversion applies the actual debit and credit to separate currency ledgers', () => {
+  const usdcAccounts = new Map([['airtm', 120]])
+  const copAccounts = new Map([['bank', 150000]])
+  const usdcAllocations = new Map([['work', 120]])
+  const copAllocations = new Map([['daily', 150000]])
+
+  applyTransferDelta(usdcAccounts, 'airtm', null, 100)
+  applyTransferDelta(copAccounts, null, 'bank', 100, 390000)
+  applyTransferDelta(usdcAllocations, 'work', null, 100)
+  applyTransferDelta(copAllocations, null, 'daily', 100, 390000)
+
+  assert.equal(usdcAccounts.get('airtm'), 20)
+  assert.equal(copAccounts.get('bank'), 540000)
+  assert.equal(usdcAllocations.get('work'), 20)
+  assert.equal(copAllocations.get('daily'), 540000)
+  assert.equal(effectiveExchangeRate(100, 390000), 3900)
+  assert.equal(formatExchangeRate(3900, 'USDC', 'COP'), '1 USDC = 3.900 COP')
+})
+
+test('currency validation rejects unknown units and invalid conversion amounts', () => {
+  assert.equal(isSupportedCurrency('COP'), true)
+  assert.equal(isSupportedCurrency('USD'), true)
+  assert.equal(isSupportedCurrency('USDC'), true)
+  assert.equal(isSupportedCurrency('FAKE'), false)
+  assert.equal(effectiveExchangeRate(0, 390000), null)
+  assert.equal(effectiveExchangeRate(100, Number.POSITIVE_INFINITY), null)
 })

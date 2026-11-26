@@ -18,8 +18,8 @@ export function getTransferLocationError(source: TransferLocation, destination: 
   return null
 }
 
-/** Applies an internal movement without changing the sum of tracked endpoints. */
-export function applyTransferDelta(balances: Map<string, number>, sourceId: string | null, destinationId: string | null, amount: number) {
+/** Applies each endpoint's amount; totals are conserved only for matching currencies. */
+export function applyTransferDelta(balances: Map<string, number>, sourceId: string | null, destinationId: string | null, amount: number, destinationAmount = amount) {
   if (sourceId) balances.set(sourceId, (balances.get(sourceId) ?? 0) - amount)
-  if (destinationId) balances.set(destinationId, (balances.get(destinationId) ?? 0) + amount)
+  if (destinationId) balances.set(destinationId, (balances.get(destinationId) ?? 0) + destinationAmount)
 }

@@ -47,28 +47,39 @@ function emptyAccountSummary(): AccountSummary {
   return { ...emptyTotals(), outflow: 0, transferIn: 0, transferOut: 0, rollover: 0, balance: 0, yield: 0 }
 }
 
-export async function getMonthSummary(supabase: DashboardClient, monthStart: string) {
+export async function getMonthSummary(supabase: DashboardClient, monthStart: string, currencyCode = 'COP') {
   const { start, end: monthEnd } = getMonthRange(monthStart)
   const today = todayInBogota()
   const end = monthStart.slice(0, 7) === today.slice(0, 7)
     ? (addOneDay(today) < monthEnd ? addOneDay(today) : monthEnd)
     : monthEnd
-  const { data: transactions, error } = await supabase
+  const fetchTransactions = (from: number) => supabase
     .from('transactions')
-    .select('type, savings_operation, amount, category_id, wallet_id, account_id, destination_account_id, destination_wallet_id, destination_category_id, occurred_at')
+    .select('type, savings_operation, amount, destination_amount, category_id, wallet_id, account_id, destination_account_id, destination_wallet_id, destination_category_id, occurred_at')
     .gte('occurred_at', start)
     .lt('occurred_at', end)
     .eq('status', 'confirmada')
-
-  if (error) throw error
+    .order('id')
+    .range(from, from + 499)
+  const firstPage = await fetchTransactions(0)
+  if (firstPage.error) throw firstPage.error
+  const transactionPages = [firstPage.data ?? []]
+  for (let from = 500; transactionPages.at(-1)!.length === 500; from += 500) {
+    const page = await fetchTransactions(from)
+    if (page.error) throw page.error
+    transactionPages.push(page.data ?? [])
+  }
+  const transactions = transactionPages.flat()
 
   const [
+    { data: accounts, error: accountsError },
     { data: accountBudgets, error: accountBudgetsError },
     { data: wallets, error: walletsError },
     { data: yieldConfigs, error: yieldConfigsError },
     { data: yieldRates, error: yieldRatesError },
   ] =
     await Promise.all([
+      supabase.from('accounts').select('id, currency_code'),
       supabase
         .from('wallet_budgets')
         .select('account_id, wallet_id, rollover_amount')
@@ -78,6 +89,7 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
       supabase.from('yield_rates').select('config_id, ea_percent, valid_from').order('valid_from'),
     ])
 
+  if (accountsError) throw accountsError
   if (accountBudgetsError) throw accountBudgetsError
   if (walletsError) throw walletsError
   if (yieldConfigsError) throw yieldConfigsError
@@ -97,10 +109,11 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
   const yieldByWallet = new Map<string, number>()
   const yieldByAccount = new Map<string, number>()
   const accountIdByWalletId = new Map((wallets ?? []).map((wallet) => [wallet.id, wallet.account_id]))
+  const currencyByAccountId = new Map((accounts ?? []).map((account) => [account.id, account.currency_code]))
 
   for (const budget of accountBudgets ?? []) {
     const accountId = budget.account_id ?? accountIdByWalletId.get(budget.wallet_id ?? '')
-    if (!accountId) continue
+    if (!accountId || currencyByAccountId.get(accountId) !== currencyCode) continue
 
     const accountSummary = accountById.get(accountId) ?? emptyAccountSummary()
     accountSummary.rollover += Number(budget.rollover_amount)
@@ -113,19 +126,24 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
     accountById.set(accountId, accountSummary)
   }
 
-  for (const t of transactions ?? []) {
+  for (const t of transactions) {
     const amount = Number(t.amount)
+    const destinationAmount = Number(t.destination_amount ?? t.amount)
+    const sourceIncluded = currencyByAccountId.get(t.account_id) === currencyCode
+    const destinationIncluded = !!t.destination_account_id && currencyByAccountId.get(t.destination_account_id) === currencyCode
+    if (!sourceIncluded && !destinationIncluded) continue
     const accountSummary = accountById.get(t.account_id) ?? emptyAccountSummary()
 
-    switch (t.type) {
+    if (sourceIncluded) switch (t.type) {
       case 'Ingreso': totals.ingreso += amount; break
       case 'Gasto': totals.gasto += amount; break
       case 'Ahorro': totals.ahorro += t.savings_operation === 'retiro' ? -amount : amount; break
       case 'Inversion': totals.inversion += amount; break
       case 'Transferencia': totals.transferencia += amount; break
     }
+    if (!sourceIncluded && destinationIncluded && t.type === 'Transferencia') totals.transferencia += destinationAmount
 
-    switch (t.type) {
+    if (sourceIncluded) switch (t.type) {
       case 'Ingreso': accountSummary.ingreso += amount; break
       case 'Gasto': accountSummary.gasto += amount; accountSummary.outflow += amount; break
       case 'Ahorro': {
@@ -139,20 +157,22 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
       case 'Transferencia': accountSummary.transferencia += amount; break
     }
 
-    if (t.type === 'Transferencia' && t.destination_account_id) {
-      accountSummary.transferOut += amount
+    if (t.type === 'Transferencia' && t.destination_account_id && destinationIncluded) {
       const destinationSummary = t.destination_account_id === t.account_id
         ? accountSummary
         : accountById.get(t.destination_account_id) ?? emptyAccountSummary()
-      destinationSummary.transferIn += amount
+      destinationSummary.transferIn += destinationAmount
       destinationSummary.balance = destinationSummary.ingreso + destinationSummary.rollover + destinationSummary.transferIn - destinationSummary.outflow - destinationSummary.transferOut
       accountById.set(t.destination_account_id, destinationSummary)
     }
 
-    accountSummary.balance = accountSummary.ingreso + accountSummary.rollover + accountSummary.transferIn - accountSummary.outflow - accountSummary.transferOut
-    accountById.set(t.account_id, accountSummary)
+    if (sourceIncluded) {
+      if (t.type === 'Transferencia' && t.destination_account_id) accountSummary.transferOut += amount
+      accountSummary.balance = accountSummary.ingreso + accountSummary.rollover + accountSummary.transferIn - accountSummary.outflow - accountSummary.transferOut
+      accountById.set(t.account_id, accountSummary)
+    }
 
-    if (t.category_id && (t.type === 'Gasto' || t.type === 'Ahorro')) {
+    if (sourceIncluded && t.category_id && (t.type === 'Gasto' || t.type === 'Ahorro')) {
       const categoryAmount = t.type === 'Ahorro' && t.savings_operation === 'ingreso'
         ? amount
         : -amount
@@ -168,14 +188,14 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
       }
     }
     if (t.type === 'Transferencia') {
-      applyTransferDelta(gastoByCategory, t.category_id, t.destination_category_id, amount)
-      applyTransferDelta(transferByWallet, t.wallet_id, t.destination_wallet_id, amount)
-      applyTransferDelta(balanceByWallet, t.wallet_id, t.destination_wallet_id, amount)
+      applyTransferDelta(gastoByCategory, sourceIncluded ? t.category_id : null, destinationIncluded ? t.destination_category_id : null, amount, destinationAmount)
+      applyTransferDelta(transferByWallet, sourceIncluded ? t.wallet_id : null, destinationIncluded ? t.destination_wallet_id : null, amount, destinationAmount)
+      applyTransferDelta(balanceByWallet, sourceIncluded ? t.wallet_id : null, destinationIncluded ? t.destination_wallet_id : null, amount, destinationAmount)
     }
-    if (t.type === 'Gasto' && t.wallet_id) {
+    if (sourceIncluded && t.type === 'Gasto' && t.wallet_id) {
       gastoByWallet.set(t.wallet_id, (gastoByWallet.get(t.wallet_id) ?? 0) + amount)
     }
-    if (t.wallet_id) {
+    if (sourceIncluded && t.wallet_id) {
       walletIdsWithMovement.add(t.wallet_id)
       const walletMovement = t.type === 'Ingreso' || (t.type === 'Ahorro' && t.savings_operation === 'ingreso')
         ? amount
@@ -184,7 +204,7 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
           : 0
       balanceByWallet.set(t.wallet_id, (balanceByWallet.get(t.wallet_id) ?? 0) + walletMovement)
     }
-    if (t.type === 'Transferencia' && t.destination_wallet_id) {
+    if (destinationIncluded && t.type === 'Transferencia' && t.destination_wallet_id) {
       walletIdsWithMovement.add(t.destination_wallet_id)
     }
   }
@@ -200,11 +220,13 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
     if (!config.is_active) continue
     const targetId = config.wallet_id ?? config.account_id
     if (!targetId) continue
+    const targetAccountId = config.account_id ?? accountIdByWalletId.get(config.wallet_id ?? '')
+    if (!targetAccountId || currencyByAccountId.get(targetAccountId) !== currencyCode) continue
     const budget = (accountBudgets ?? []).find((row) =>
       config.wallet_id ? row.wallet_id === config.wallet_id : row.account_id === config.account_id,
     )
     const openingBalance = Number(budget?.rollover_amount ?? 0)
-    const movements = (transactions ?? [])
+    const movements = transactions
       .filter((transaction) => config.wallet_id
         ? transaction.wallet_id === config.wallet_id || transaction.destination_wallet_id === config.wallet_id
         : transaction.account_id === config.account_id && !transaction.wallet_id
@@ -215,7 +237,7 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
           ? (config.wallet_id
             ? transaction.destination_wallet_id === config.wallet_id
             : transaction.destination_account_id === config.account_id && !transaction.destination_wallet_id)
-            ? Number(transaction.amount)
+            ? Number(transaction.destination_amount ?? transaction.amount)
             : -Number(transaction.amount)
           : transaction.type === 'Ingreso' || (transaction.type === 'Ahorro' && transaction.savings_operation === 'ingreso')
             ? Number(transaction.amount)
@@ -249,7 +271,8 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
   }
 
   const totalYield = [...Array.from(yieldByWallet.values()), ...Array.from(yieldByAccount.values())].reduce((sum, value) => sum + value, 0)
-  const balance = totals.ingreso + totals.ahorro + rolloverTotal + totalYield - totals.gasto - totals.inversion
+  const netTransfers = Array.from(accountById.values()).reduce((net, account) => net + account.transferIn - account.transferOut, 0)
+  const balance = totals.ingreso + totals.ahorro + rolloverTotal + totalYield - totals.gasto - totals.inversion + netTransfers
   return { totals, rolloverTotal, totalYield, yieldByWallet, yieldByAccount, balance, balanceByWallet, walletIdsWithMovement, gastoByCategory, gastoNormalByCategory, ahorroIngresoByCategory, ahorroRetiroByCategory, gastoByWallet, transferByWallet, accountById }
 }
 

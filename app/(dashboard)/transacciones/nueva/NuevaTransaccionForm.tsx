@@ -6,13 +6,14 @@ import { formatYearMonth } from '@/lib/date-utils'
 import { createManualTransaction, refreshExpenseLocationStatuses } from '@/lib/actions/transactions'
 import type { ExpenseLocationStatusWithYield } from '@/lib/data/expense-location-status'
 import { getTransferLocationError } from '@/lib/finance/transfer'
+import { effectiveExchangeRate, formatExchangeRate, formatMoney } from '@/lib/finance/currency'
 
 const TYPES = ['Gasto', 'Ingreso', 'Transferencia', 'Inversion'] as const
 
 const inputClass = 'input mt-1 w-full'
 
 type Category = { id: string; name: string }
-type Account = { id: string; name: string; category_id: string | null; has_wallets: boolean }
+type Account = { id: string; name: string; category_id: string | null; has_wallets: boolean; currency_code: string }
 type Wallet = { id: string; name: string; account_id: string; category_id: string | null }
 
 export function NuevaTransaccionForm({
@@ -34,6 +35,7 @@ export function NuevaTransaccionForm({
   locationStatuses: ExpenseLocationStatusWithYield[]
   purchaseDraftId?: string
 }) {
+  const selectableAccounts = purchaseDraftId ? accounts.filter((account) => account.currency_code === 'COP') : accounts
   const [step, setStep] = useState<'form' | 'confirm'>('form')
   const [submissionId] = useState(() => crypto.randomUUID())
 
@@ -47,13 +49,14 @@ export function NuevaTransaccionForm({
   const [type, setType] = useState<typeof TYPES[number]>('Gasto')
   const [savingsOperation, setSavingsOperation] = useState<'ingreso' | 'retiro'>('ingreso')
   const [categoryId, setCategoryId] = useState('')
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? '')
+  const [accountId, setAccountId] = useState(selectableAccounts[0]?.id ?? '')
   const [walletId, setWalletId] = useState('')
-  const [destinationAccountId, setDestinationAccountId] = useState(accounts[1]?.id ?? accounts[0]?.id ?? '')
+  const [destinationAccountId, setDestinationAccountId] = useState(selectableAccounts[1]?.id ?? selectableAccounts[0]?.id ?? '')
   const [destinationWalletId, setDestinationWalletId] = useState('')
   const [destinationCategoryChoice, setDestinationCategoryChoice] = useState('')
   const [description, setDescription] = useState(initialValues?.description ?? '')
   const [amount, setAmount] = useState(initialValues?.amount ?? '')
+  const [destinationAmount, setDestinationAmount] = useState('')
   const [isNecessary, setIsNecessary] = useState('')
   const [locationStatuses, setLocationStatuses] = useState(initialLocationStatuses)
   const [isLoadingStatuses, setIsLoadingStatuses] = useState(false)
@@ -73,6 +76,10 @@ export function NuevaTransaccionForm({
   const categoryName = categories.find((c) => c.id === categoryId)?.name
   const walletName = wallets.find((w) => w.id === walletId)?.name
   const destinationAccount = accounts.find((a) => a.id === destinationAccountId)
+  const sourceCurrency = selectedAccount?.currency_code ?? 'COP'
+  const destinationCurrency = destinationAccount?.currency_code ?? 'COP'
+  const isCurrencyConversion = type === 'Transferencia' && sourceCurrency !== destinationCurrency
+  const exchangeRate = isCurrencyConversion ? effectiveExchangeRate(Number(amount), Number(destinationAmount)) : null
   const destinationWallets = useMemo(() => wallets.filter((w) => w.account_id === destinationAccountId), [wallets, destinationAccountId])
   const destinationName = destinationAccount?.name
   const destinationWalletName = wallets.find((w) => w.id === destinationWalletId)?.name
@@ -126,6 +133,7 @@ export function NuevaTransaccionForm({
     if (!canContinueExpense) return
     if ((type === 'Gasto' || type === 'Ingreso') && !sourceCategoryForSubmission) return
     if (type === 'Transferencia' && (transferBlockReason || !sourceCategoryForSubmission || !destinationCategoryForSubmission)) return
+    if (isCurrencyConversion && (!exchangeRate || !Number.isFinite(Number(destinationAmount)))) return
     setStep('confirm')
   }
 
@@ -157,8 +165,8 @@ export function NuevaTransaccionForm({
 
           <div>
             <label className="block text-sm text-ledger-text">Cuenta</label>
-            <select value={accountId} onChange={(e) => { setAccountId(e.target.value); setWalletId(''); setCategoryId('') }} required className={inputClass}>
-              {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+            <select value={accountId} onChange={(e) => { setAccountId(e.target.value); setWalletId(''); setCategoryId(''); setDestinationAmount('') }} required className={inputClass}>
+              {selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currency_code}</option>)}
             </select>
           </div>
 
@@ -173,7 +181,7 @@ export function NuevaTransaccionForm({
             </div>
           )}
 
-          {selectedLocationStatus && <LocationStatusSummary status={selectedLocationStatus} currentPeriodMonth={currentPeriodMonth} transactionType={type} role="source" showDateNote isLoading={isLoadingStatuses} hasError={statusLoadFailed} />}
+          {selectedLocationStatus && <LocationStatusSummary status={selectedLocationStatus} currentPeriodMonth={currentPeriodMonth} transactionType={type} role="source" currencyCode={sourceCurrency} showDateNote isLoading={isLoadingStatuses} hasError={statusLoadFailed} />}
 
           <div>
             <label className="block text-sm text-ledger-text">{type === 'Transferencia' ? 'Categoría de origen' : 'Categoría'}</label>
@@ -197,8 +205,8 @@ export function NuevaTransaccionForm({
           {type === 'Transferencia' && <>
             <div>
               <label className="block text-sm text-ledger-text">Cuenta de destino</label>
-              <select value={destinationAccountId} onChange={(e) => { setDestinationAccountId(e.target.value); setDestinationWalletId(''); setDestinationCategoryChoice('') }} required className={inputClass}>
-                {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+              <select value={destinationAccountId} onChange={(e) => { setDestinationAccountId(e.target.value); setDestinationWalletId(''); setDestinationCategoryChoice(''); setDestinationAmount('') }} required className={inputClass}>
+                {selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currency_code}</option>)}
               </select>
             </div>
             {destinationAccount?.has_wallets && <div>
@@ -216,7 +224,7 @@ export function NuevaTransaccionForm({
               </select>
             </div>
             {!assignedDestinationCategoryId && <p className="text-xs text-ledger-muted">La categoría elegida quedará asignada al destino al confirmar.</p>}
-            {selectedDestinationLocationStatus && <LocationStatusSummary status={selectedDestinationLocationStatus} currentPeriodMonth={currentPeriodMonth} transactionType={type} role="destination" isLoading={isLoadingStatuses} hasError={statusLoadFailed} />}
+            {selectedDestinationLocationStatus && <LocationStatusSummary status={selectedDestinationLocationStatus} currentPeriodMonth={currentPeriodMonth} transactionType={type} role="destination" currencyCode={destinationCurrency} isLoading={isLoadingStatuses} hasError={statusLoadFailed} />}
             {transferBlockReason && <p role="alert" className="feedback feedback-warning">{transferBlockReason}</p>}
           </>}
 
@@ -226,9 +234,19 @@ export function NuevaTransaccionForm({
           </div>
 
           <div>
-            <label className="block text-sm text-ledger-text">Monto</label>
-            <input type="number" min="0" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} required className={inputClass} />
+            <label className="block text-sm text-ledger-text">{isCurrencyConversion ? `Monto que sale (${sourceCurrency})` : `Monto (${sourceCurrency})`}</label>
+            <input type="number" min="0.000001" step={sourceCurrency === 'COP' ? '1' : 'any'} value={amount} onChange={(e) => setAmount(e.target.value)} required className={inputClass} />
           </div>
+
+          {isCurrencyConversion && <section className="rounded-xl border border-ledger-green/20 bg-ledger-green/5 p-4">
+            <h2 className="mb-3 text-sm font-semibold text-ledger-text">Cambio de moneda</h2>
+            <label className="block text-sm font-medium text-ledger-text">Monto recibido en {destinationCurrency}
+              <input type="number" min="0.000001" step={destinationCurrency === 'COP' ? '1' : 'any'} value={destinationAmount} onChange={(e) => setDestinationAmount(e.target.value)} required className={inputClass} />
+            </label>
+            <p className="mt-2 text-xs leading-5 text-ledger-muted">Escribe el importe que llegó realmente al destino, después de las comisiones del cambio.</p>
+            <p aria-live="polite" className="mt-3 text-sm font-semibold text-ledger-green">{exchangeRate ? `Tasa efectiva: ${formatExchangeRate(exchangeRate, sourceCurrency, destinationCurrency)}` : 'La tasa efectiva aparecerá al completar ambos importes.'}</p>
+            {exchangeRate && <p className="mt-1 text-xs leading-5 text-ledger-muted">Comprueba esta tasa frente al comprobante P2P antes de guardar. No es una cotización de mercado.</p>}
+          </section>}
 
           <div>
             <label className="block text-sm text-ledger-text">¿Necesario?</label>
@@ -251,7 +269,7 @@ export function NuevaTransaccionForm({
             <p className="text-sm font-medium text-ledger-text">Revisa antes de confirmar</p>
             <dl className="mt-3 space-y-1.5 text-sm">
               <Row label="Fecha" value={new Date(occurredAt + 'T00:00:00').toLocaleDateString('es-CO')} />
-              <Row label="Tipo" value={type} />
+              <Row label="Tipo" value={isCurrencyConversion ? 'Cambio de moneda' : type} />
               {(type as string) === 'Ahorro' && <Row label="Operación" value={savingsOperation === 'ingreso' ? 'Ingreso para el ahorro' : 'Retiro o gasto del ahorro'} />}
               <Row label={type === 'Transferencia' ? 'Categoría de origen' : 'Categoría'} value={type === 'Gasto' ? selectedLocationStatus?.category_name ?? 'Sin asignar' : (type === 'Transferencia' || type === 'Ingreso') ? categories.find((category) => category.id === sourceCategoryForSubmission)?.name ?? 'Sin asignar' : categoryName ?? '—'} />
               <Row label="Cuenta" value={selectedAccount?.name ?? ''} />
@@ -262,12 +280,13 @@ export function NuevaTransaccionForm({
                 <Row label="Categoría de destino" value={categories.find((category) => category.id === destinationCategoryForSubmission)?.name ?? 'Sin asignar'} />
               </>}
               <Row label="Descripción" value={description || '—'} />
-              <Row label="Monto" value={Number(amount).toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })} />
+              <Row label={isCurrencyConversion ? 'Sale' : 'Monto'} value={formatMoney(Number(amount), sourceCurrency)} />
+              {isCurrencyConversion && <><Row label="Llega" value={formatMoney(Number(destinationAmount), destinationCurrency)} /><Row label="Tasa efectiva" value={formatExchangeRate(exchangeRate ?? 0, sourceCurrency, destinationCurrency)} /></>}
               {isNecessary && <Row label="¿Necesario?" value={isNecessary === 'true' ? 'Sí' : 'No'} />}
             </dl>
           </div>
 
-          {/* Campos ocultos: van los mismos valores que ya validó el paso anterior */}
+          {/* Submit the values shown in the confirmation step. */}
           <input type="hidden" name="occurred_at" value={occurredAt} />
           <input type="hidden" name="type" value={type} />
           <input type="hidden" name="submission_id" value={submissionId} />
@@ -281,6 +300,7 @@ export function NuevaTransaccionForm({
           <input type="hidden" name="destination_category_id" value={type === 'Transferencia' ? destinationCategoryForSubmission : ''} />
           <input type="hidden" name="description" value={description} />
           <input type="hidden" name="amount" value={amount} />
+          <input type="hidden" name="destination_amount" value={isCurrencyConversion ? destinationAmount : ''} />
           <input type="hidden" name="is_necessary" value={isNecessary} />
 
           {error && <p role="alert" className="feedback feedback-error">{decodeURIComponent(error)}</p>}
@@ -307,15 +327,12 @@ function ConfirmButton() {
   )
 }
 
-function formatCOP(amount: number) {
-  return amount.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })
-}
-
-function LocationStatusSummary({ status, currentPeriodMonth, transactionType, role, showDateNote = false, isLoading, hasError }: {
+function LocationStatusSummary({ status, currentPeriodMonth, transactionType, role, currencyCode, showDateNote = false, isLoading, hasError }: {
   status: ExpenseLocationStatusWithYield
   currentPeriodMonth: string
   transactionType: typeof TYPES[number]
   role: 'source' | 'destination'
+  currencyCode: string
   showDateNote?: boolean
   isLoading: boolean
   hasError: boolean
@@ -324,7 +341,7 @@ function LocationStatusSummary({ status, currentPeriodMonth, transactionType, ro
   const assigned = status.assigned_amount + status.rollover_amount
   const budgetLabel = !status.category_id || !status.budget_assigned
     ? 'Sin asignar'
-    : assigned > 0 ? formatCOP(assigned) : `Transferencias (${formatCOP(status.transfer_in)})`
+    : assigned > 0 ? formatMoney(assigned, currencyCode) : `Transferencias (${formatMoney(status.transfer_in, currencyCode)})`
   const state = isLoading
     ? { label: 'Consultando', classes: 'bg-black/5 text-ledger-muted' }
     : hasError
@@ -354,10 +371,10 @@ function LocationStatusSummary({ status, currentPeriodMonth, transactionType, ro
         </p>
       ) : <dl className="grid grid-cols-2 divide-x divide-y divide-black/[0.06] sm:grid-cols-4 sm:divide-y-0 [&>div]:min-w-0 [&>div]:px-4 [&>div]:py-3 [&>div>dt]:block [&>div>dt]:text-[10px] [&>div>dd]:mt-1 [&>div>dd]:block [&>div>dd]:text-sm [&>div>dd]:font-semibold [&>div>dd]:tabular-nums">
       <div><dt className="inline text-ledger-muted">Presupuesto: </dt><dd className="inline font-medium text-ledger-text">{budgetLabel}</dd></div>
-      {status.transfer_in > 0 && <div><dt className="inline text-ledger-muted">Transferencias recibidas: </dt><dd className="inline font-medium text-ledger-text">{formatCOP(status.transfer_in)}</dd></div>}
-      <div><dt className="inline text-ledger-muted">Gastado: </dt><dd className="inline font-medium text-ledger-text">{formatCOP(status.spent)}</dd></div>
-      <div><dt className="inline text-ledger-muted">Rendimiento estimado: </dt><dd className="inline font-medium text-ledger-green">{formatCOP(status.estimated_yield)}</dd></div>
-      <div><dt className="inline text-ledger-muted">Disponible: </dt><dd className={`inline font-medium ${status.available_with_yield < 0 ? 'text-red-700' : 'text-ledger-green'}`}>{formatCOP(status.available_with_yield)}</dd></div>
+      {status.transfer_in > 0 && <div><dt className="inline text-ledger-muted">Transferencias recibidas: </dt><dd className="inline font-medium text-ledger-text">{formatMoney(status.transfer_in, currencyCode)}</dd></div>}
+      <div><dt className="inline text-ledger-muted">Gastado: </dt><dd className="inline font-medium text-ledger-text">{formatMoney(status.spent, currencyCode)}</dd></div>
+      <div><dt className="inline text-ledger-muted">Rendimiento estimado: </dt><dd className="inline font-medium text-ledger-green">{formatMoney(status.estimated_yield, currencyCode)}</dd></div>
+      <div><dt className="inline text-ledger-muted">Disponible: </dt><dd className={`inline font-medium ${status.available_with_yield < 0 ? 'text-red-700' : 'text-ledger-green'}`}>{formatMoney(status.available_with_yield, currencyCode)}</dd></div>
       </dl>}
       {!isLoading && !hasError && !status.category_id && <p className="border-t border-black/[0.06] px-4 py-2.5 text-xs leading-5 text-ledger-muted">{transactionType === 'Ingreso' && role === 'source' ? 'La categoría que seleccionaste se asignará al registrar este ingreso.' : transactionType === 'Transferencia' ? `La categoría de ${role === 'source' ? 'origen' : 'destino'} se asignará al confirmar la transferencia.` : 'Registra un ingreso o una transferencia para asignar la categoría y habilitar su presupuesto.'}</p>}
       {!isLoading && !hasError && status.category_id && !status.budget_assigned && <p className="border-t border-black/[0.06] px-4 py-2.5 text-xs leading-5 text-ledger-muted">{transactionType === 'Ingreso' ? 'Este ingreso asignará presupuesto a la ubicación al confirmar.' : transactionType === 'Transferencia' && role === 'destination' ? 'Esta transferencia asignará fondos a este destino al confirmar.' : 'Registra un ingreso o recibe una transferencia en este destino para asignar el presupuesto.'}</p>}

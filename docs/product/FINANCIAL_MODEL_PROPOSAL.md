@@ -24,6 +24,12 @@ Still to specify for implementation: how legacy savings rows map to a source and
 
 First implementation: represent a piggy bank as a purpose-named wallet inside an account that supports pockets. Contribute/withdraw using the same internal movement model as transfers, so pocket-level balances change while consolidated cash remains unchanged. If the money is actually held at another institution/account, model that as a separate financial account and transfer it there. Dedicated goal targets, deadlines, or progress tracking can be added later without redefining the ledger.
 
+## Multi-currency extension in progress
+
+The owner approved accounts in other currencies, independent of provider, and an exchange flow that makes the conversion rate reviewable. Each account has one actual currency; its pockets inherit that currency. A confirmed cross-currency transfer records the amount debited from the source and the amount actually received by the destination. The effective rate is received amount divided by debited amount, labeled with both units. This internal movement is neither new income nor consumption. Category/location allocation moves in each endpoint's own currency. Distinct currencies must never be added into one unqualified total. A COP equivalent, if introduced later, is an estimate with an explicit rate source and timestamp.
+
+Implementation proposal, still to verify: model Airtm's P2P unit as USDC when that matches the member's statement, keep provider fees separate when their actual amount is known, and use the completed exchange amounts rather than a changing market quote. Existing COP records keep their COP meaning. The historical income-budget trigger, category-budget storage, and monthly rollover need a live-schema review before this extension is released; a passed frontend build alone does not verify those accounting effects.
+
 ## Observed implementation issues
 
 Read-only source review of `lib/data/dashboard.ts`, `lib/yield-calculation.ts`, `app/(dashboard)/page.tsx`, `lib/actions/transactions.ts`, and `app/api/cron/rollover/route.ts` found the following concrete mismatches with the confirmed semantics. No calculation or stored personal data was changed during this review.

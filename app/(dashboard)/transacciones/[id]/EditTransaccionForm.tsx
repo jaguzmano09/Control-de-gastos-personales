@@ -5,13 +5,14 @@ import { formatYearMonth } from '@/lib/date-utils'
 import { updateTransaction, deleteTransaction, refreshExpenseLocationStatuses } from '@/lib/actions/transactions'
 import type { ExpenseLocationStatusWithYield } from '@/lib/data/expense-location-status'
 import { getTransferLocationError } from '@/lib/finance/transfer'
+import { effectiveExchangeRate, formatExchangeRate, formatMoney } from '@/lib/finance/currency'
 
 const TYPES = ['Gasto', 'Ingreso', 'Transferencia', 'Inversion'] as const
 
 const inputClass = 'input mt-1 w-full'
 
 type Category = { id: string; name: string }
-type Account = { id: string; name: string; category_id: string | null; has_wallets: boolean }
+type Account = { id: string; name: string; category_id: string | null; has_wallets: boolean; currency_code: string }
 type Wallet = { id: string; name: string; account_id: string; category_id: string | null }
 type Transaction = {
   id: string
@@ -26,6 +27,7 @@ type Transaction = {
   destination_category_id: string | null
   description: string | null
   amount: number
+  destination_amount: number | null
   is_necessary: boolean | null
   source: string
   status: string
@@ -50,6 +52,8 @@ export function EditTransaccionForm({
   const [destinationAccountId, setDestinationAccountId] = useState(transaction.destination_account_id ?? '')
   const [destinationWalletId, setDestinationWalletId] = useState(transaction.destination_wallet_id ?? '')
   const [destinationCategoryChoice, setDestinationCategoryChoice] = useState(transaction.destination_category_id ?? '')
+  const [amount, setAmount] = useState(String(transaction.amount))
+  const [destinationAmount, setDestinationAmount] = useState(transaction.destination_amount === null ? '' : String(transaction.destination_amount))
   const [locationStatuses, setLocationStatuses] = useState(initialLocationStatuses)
   const [statusPeriodMonth, setStatusPeriodMonth] = useState(initialPeriodMonth)
   const [isLoadingStatuses, setIsLoadingStatuses] = useState(false)
@@ -86,6 +90,10 @@ export function EditTransaccionForm({
     [wallets, accountId]
   )
   const destinationAccount = accounts.find((account) => account.id === destinationAccountId)
+  const sourceCurrency = selectedAccount?.currency_code ?? 'COP'
+  const destinationCurrency = destinationAccount?.currency_code ?? 'COP'
+  const isCurrencyConversion = type === 'Transferencia' && sourceCurrency !== destinationCurrency
+  const exchangeRate = isCurrencyConversion ? effectiveExchangeRate(Number(amount), Number(destinationAmount)) : null
   const destinationWallets = useMemo(
     () => wallets.filter((wallet) => wallet.account_id === destinationAccountId),
     [wallets, destinationAccountId]
@@ -117,16 +125,16 @@ export function EditTransaccionForm({
             : !selectedLocationStatus?.category_id ? `No se puede guardar el gasto: ${selectedLocationStatus?.location_name ?? (sourceWallet ? `${selectedAccount.name} / ${sourceWallet.name}` : selectedAccount.name)} no tiene una categoría ni un presupuesto categorizado para este mes. Registra primero un ingreso o una transferencia para asignarlos.`
               : !selectedLocationStatus.budget_assigned ? `No se puede guardar el gasto: ${selectedLocationStatus.location_name} tiene la categoría ${selectedLocationStatus.category_name ?? ''}, pero no tiene presupuesto asignado para este mes.`
                 : ''
-  const canSave = (type !== 'Gasto' || (!expenseBlockReason && !isLoadingStatuses)) && !transferBlockReason
+  const canSave = (type !== 'Gasto' || (!expenseBlockReason && !isLoadingStatuses)) && !transferBlockReason && (!isCurrencyConversion || exchangeRate !== null)
 
-  function optionDetails(status?: ExpenseLocationStatusWithYield) {
+  function optionDetails(status?: ExpenseLocationStatusWithYield, currencyCode = 'COP') {
     if (!status) return 'Sin categoría o presupuesto'
     const category = status.category_name ? `Categoría: ${status.category_name}` : 'Sin categoría'
     const assigned = status.assigned_amount + status.rollover_amount
     const budget = status.category_id && status.budget_assigned
-      ? assigned > 0 ? `Presupuesto: ${formatCOP(assigned)}` : `Financiado por transferencias: ${formatCOP(status.transfer_in)}`
+      ? assigned > 0 ? `Presupuesto: ${formatMoney(assigned, currencyCode)}` : `Financiado por transferencias: ${formatMoney(status.transfer_in, currencyCode)}`
       : 'Sin presupuesto este mes'
-    return `${category} · ${budget} · Disponible: ${formatCOP(status.available_with_yield)}`
+    return `${category} · ${budget} · Disponible: ${formatMoney(status.available_with_yield, currencyCode)}`
   }
 
   async function retryLocationStatuses() {
@@ -182,10 +190,10 @@ export function EditTransaccionForm({
 
         <div>
           <label className="block text-sm text-ledger-text">Cuenta</label>
-          <select name="account_id" value={accountId} onChange={(e) => { setAccountId(e.target.value); setWalletId(''); setCategoryId('') }} required className={inputClass}>
+          <select name="account_id" value={accountId} onChange={(e) => { setAccountId(e.target.value); setWalletId(''); setCategoryId(''); setDestinationAmount('') }} required className={inputClass}>
             {accounts.map((account) => {
               const status = statusByTarget.get(`account:${account.id}`)
-              return <option key={account.id} value={account.id}>{account.name}{account.has_wallets ? ' · Tiene bolsillos' : ` · ${optionDetails(status)}`}</option>
+              return <option key={account.id} value={account.id}>{account.name} · {account.currency_code}{account.has_wallets ? ' · Tiene bolsillos' : ` · ${optionDetails(status, account.currency_code)}`}</option>
             })}
           </select>
         </div>
@@ -195,7 +203,7 @@ export function EditTransaccionForm({
             <label className="block text-sm text-ledger-text">Bolsillo</label>
             <select name="wallet_id" value={walletId} onChange={(event) => { setWalletId(event.target.value); setCategoryId('') }} required className={inputClass}>
               <option value="">— Elige uno —</option>
-              {walletsForAccount.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name} · {optionDetails(statusByTarget.get(`wallet:${wallet.id}`))}</option>)}
+              {walletsForAccount.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name} · {optionDetails(statusByTarget.get(`wallet:${wallet.id}`), sourceCurrency)}</option>)}
             </select>
           </div>
         )}
@@ -212,7 +220,7 @@ export function EditTransaccionForm({
           )}
         </div>
         {type === 'Ingreso' && !sourceCategoryId && <p className="text-xs text-ledger-muted">La categoría elegida se asignará a la cuenta o bolsillo al guardar este ingreso.</p>}
-        {type === 'Gasto' && selectedLocationStatus && <LocationStatusSummary status={selectedLocationStatus} occurredAt={occurredAt} />}
+        {type === 'Gasto' && selectedLocationStatus && <LocationStatusSummary status={selectedLocationStatus} occurredAt={occurredAt} currencyCode={sourceCurrency} />}
         {type === 'Gasto' && expenseBlockReason && <div role="alert" className="feedback feedback-warning">
           <p>{expenseBlockReason}</p>
           {statusLoadFailed && <button type="button" onClick={retryLocationStatuses} className="mt-2 font-medium underline underline-offset-2">Reintentar consulta</button>}
@@ -221,16 +229,16 @@ export function EditTransaccionForm({
         {type === 'Transferencia' && <>
           <div>
             <label className="block text-sm text-ledger-text">Cuenta de destino</label>
-            <select name="destination_account_id" value={destinationAccountId} onChange={(event) => { setDestinationAccountId(event.target.value); setDestinationWalletId(''); setDestinationCategoryChoice('') }} required className={inputClass}>
+            <select name="destination_account_id" value={destinationAccountId} onChange={(event) => { setDestinationAccountId(event.target.value); setDestinationWalletId(''); setDestinationCategoryChoice(''); setDestinationAmount('') }} required className={inputClass}>
               <option value="">— Selecciona una cuenta —</option>
-              {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}{account.has_wallets ? ' · Tiene bolsillos' : ''}</option>)}
+              {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currency_code}{account.has_wallets ? ' · Tiene bolsillos' : ''}</option>)}
             </select>
           </div>
           {destinationAccount?.has_wallets && <div>
             <label className="block text-sm text-ledger-text">Bolsillo de destino</label>
             <select name="destination_wallet_id" value={destinationWalletId} onChange={(event) => { setDestinationWalletId(event.target.value); setDestinationCategoryChoice('') }} required className={inputClass}>
               <option value="">— Elige uno —</option>
-              {destinationWallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name} · {optionDetails(statusByTarget.get(`wallet:${wallet.id}`))}</option>)}
+              {destinationWallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name} · {optionDetails(statusByTarget.get(`wallet:${wallet.id}`), destinationCurrency)}</option>)}
             </select>
           </div>}
           <div>
@@ -251,9 +259,16 @@ export function EditTransaccionForm({
         </div>
 
         <div>
-          <label className="block text-sm text-ledger-text">Monto</label>
-          <input type="number" name="amount" min="0" step="1" defaultValue={transaction.amount} required className={inputClass} />
+          <label className="block text-sm text-ledger-text">{isCurrencyConversion ? `Monto que sale (${sourceCurrency})` : `Monto (${sourceCurrency})`}</label>
+          <input type="number" name="amount" min="0.000001" step={sourceCurrency === 'COP' ? '1' : 'any'} value={amount} onChange={(event) => setAmount(event.target.value)} required className={inputClass} />
         </div>
+
+        {isCurrencyConversion && <div className="rounded-xl border border-ledger-green/20 bg-ledger-green/5 p-4">
+          <label className="block text-sm font-medium text-ledger-text">Monto recibido en {destinationCurrency}
+            <input type="number" name="destination_amount" min="0.000001" step={destinationCurrency === 'COP' ? '1' : 'any'} value={destinationAmount} onChange={(event) => setDestinationAmount(event.target.value)} required className={inputClass} />
+          </label>
+          <p aria-live="polite" className="mt-2 text-sm font-semibold text-ledger-green">{exchangeRate ? `Tasa efectiva: ${formatExchangeRate(exchangeRate, sourceCurrency, destinationCurrency)}` : 'Completa ambos importes para revisar la tasa.'}</p>
+        </div>}
 
         <div>
           <label className="block text-sm text-ledger-text">¿Necesario?</label>
@@ -288,23 +303,19 @@ export function EditTransaccionForm({
   )
 }
 
-function formatCOP(amount: number) {
-  return amount.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })
-}
-
-function LocationStatusSummary({ status, occurredAt }: { status: ExpenseLocationStatusWithYield; occurredAt: string }) {
+function LocationStatusSummary({ status, occurredAt, currencyCode }: { status: ExpenseLocationStatusWithYield; occurredAt: string; currencyCode: string }) {
   const periodLabel = formatYearMonth(occurredAt.slice(0, 7))
   const assigned = status.assigned_amount + status.rollover_amount
-  const budgetLabel = assigned > 0 ? formatCOP(assigned) : status.transfer_in > 0 ? `Financiado por transferencias (${formatCOP(status.transfer_in)})` : formatCOP(assigned)
+  const budgetLabel = assigned > 0 ? formatMoney(assigned, currencyCode) : status.transfer_in > 0 ? `Financiado por transferencias (${formatMoney(status.transfer_in, currencyCode)})` : formatMoney(assigned, currencyCode)
   return (
     <dl className="grid gap-1 rounded-sm border border-black/10 bg-white px-3 py-2 text-xs sm:grid-cols-2">
       <div><dt className="inline text-ledger-muted">Ubicación: </dt><dd className="inline font-medium text-ledger-text">{status.location_name}</dd></div>
       <div><dt className="inline text-ledger-muted">Categoría asignada: </dt><dd className="inline font-medium text-ledger-text">{status.category_name ?? 'Sin asignar'}</dd></div>
       <div><dt className="inline text-ledger-muted">Presupuesto {periodLabel}: </dt><dd className="inline font-medium text-ledger-text">{budgetLabel}</dd></div>
-      {status.transfer_in > 0 && <div><dt className="inline text-ledger-muted">Transferencias recibidas: </dt><dd className="inline font-medium text-ledger-text">{formatCOP(status.transfer_in)}</dd></div>}
-      <div><dt className="inline text-ledger-muted">Gastado: </dt><dd className="inline font-medium text-ledger-text">{formatCOP(status.spent)}</dd></div>
-      <div><dt className="inline text-ledger-muted">Rendimiento estimado: </dt><dd className="inline font-medium text-ledger-green">{formatCOP(status.estimated_yield)}</dd></div>
-      <div><dt className="inline text-ledger-muted">Disponible: </dt><dd className={`inline font-medium ${status.available_with_yield < 0 ? 'text-red-700' : 'text-ledger-green'}`}>{formatCOP(status.available_with_yield)}</dd></div>
+      {status.transfer_in > 0 && <div><dt className="inline text-ledger-muted">Transferencias recibidas: </dt><dd className="inline font-medium text-ledger-text">{formatMoney(status.transfer_in, currencyCode)}</dd></div>}
+      <div><dt className="inline text-ledger-muted">Gastado: </dt><dd className="inline font-medium text-ledger-text">{formatMoney(status.spent, currencyCode)}</dd></div>
+      <div><dt className="inline text-ledger-muted">Rendimiento estimado: </dt><dd className="inline font-medium text-ledger-green">{formatMoney(status.estimated_yield, currencyCode)}</dd></div>
+      <div><dt className="inline text-ledger-muted">Disponible: </dt><dd className={`inline font-medium ${status.available_with_yield < 0 ? 'text-red-700' : 'text-ledger-green'}`}>{formatMoney(status.available_with_yield, currencyCode)}</dd></div>
     </dl>
   )
 }

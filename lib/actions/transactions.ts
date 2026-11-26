@@ -34,6 +34,8 @@ export async function createManualTransaction(formData: FormData) {
   const destination_category_id = (formData.get('destination_category_id') as string) || null
   const description = (formData.get('description') as string) || null
   const amount = Number(formData.get('amount'))
+  const destinationAmountRaw = formData.get('destination_amount')
+  const destination_amount = destinationAmountRaw ? Number(destinationAmountRaw) : null
   const isNecessaryRaw = formData.get('is_necessary') as string | null
   const is_necessary = !isNecessaryRaw ? null : isNecessaryRaw === 'true'
   const purchaseDraftId = (formData.get('purchase_draft_id') as string) || null
@@ -50,6 +52,20 @@ export async function createManualTransaction(formData: FormData) {
 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
+
+  const { data: sourceAccount } = await supabase.from('accounts').select('currency_code').eq('id', account_id).eq('user_id', user.id).maybeSingle()
+  const { data: destinationAccount } = destination_account_id
+    ? await supabase.from('accounts').select('currency_code').eq('id', destination_account_id).eq('user_id', user.id).maybeSingle()
+    : { data: null }
+  const isConversion = type === 'Transferencia' && sourceAccount?.currency_code !== destinationAccount?.currency_code
+  if (!sourceAccount || (type === 'Transferencia' && !destinationAccount)
+    || (isConversion && (destination_amount === null || !Number.isFinite(destination_amount) || destination_amount <= 0))
+    || (!isConversion && destination_amount !== null)) {
+    redirect('/transacciones/nueva?error=' + encodeURIComponent('Revisa las cuentas, sus monedas y el monto recibido.'))
+  }
+  if (purchaseDraftId && sourceAccount.currency_code !== 'COP') {
+    redirect('/transacciones/nueva?error=' + encodeURIComponent('La compra del mercado está registrada en COP. Selecciona una cuenta en COP.'))
+  }
 
   if (purchaseDraftId) {
     const { error } = await supabase.rpc('confirm_shopping_purchase', {
@@ -78,6 +94,7 @@ export async function createManualTransaction(formData: FormData) {
     account_id,
     wallet_id,
     destination_account_id,
+    destination_amount,
     destination_wallet_id,
     destination_category_id,
     description,
@@ -121,6 +138,8 @@ export async function updateTransaction(formData: FormData) {
   const destination_category_id = (formData.get('destination_category_id') as string) || null
   const description = (formData.get('description') as string) || null
   const amount = Number(formData.get('amount'))
+  const destinationAmountRaw = formData.get('destination_amount')
+  const destination_amount = destinationAmountRaw ? Number(destinationAmountRaw) : null
   const isNecessaryRaw = formData.get('is_necessary') as string | null
   const is_necessary = !isNecessaryRaw ? null : isNecessaryRaw === 'true'
 
@@ -136,9 +155,22 @@ export async function updateTransaction(formData: FormData) {
     redirect(`/transacciones/${id}?error=` + encodeURIComponent('El origen y el destino deben ser ubicaciones diferentes.'))
   }
 
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  const { data: sourceAccount } = await supabase.from('accounts').select('currency_code').eq('id', account_id).eq('user_id', user.id).maybeSingle()
+  const { data: destinationAccount } = destination_account_id
+    ? await supabase.from('accounts').select('currency_code').eq('id', destination_account_id).eq('user_id', user.id).maybeSingle()
+    : { data: null }
+  const isConversion = type === 'Transferencia' && sourceAccount?.currency_code !== destinationAccount?.currency_code
+  if (!sourceAccount || (type === 'Transferencia' && !destinationAccount)
+    || (isConversion && (destination_amount === null || !Number.isFinite(destination_amount) || destination_amount <= 0))
+    || (!isConversion && destination_amount !== null)) {
+    redirect(`/transacciones/${id}?error=` + encodeURIComponent('Revisa las cuentas, sus monedas y el monto recibido.'))
+  }
+
   const { error } = await supabase
     .from('transactions')
-    .update({ occurred_at, type, savings_operation: type === 'Ahorro' ? savings_operation : null, category_id, account_id, wallet_id, destination_account_id, destination_wallet_id, destination_category_id, description, amount, is_necessary })
+    .update({ occurred_at, type, savings_operation: type === 'Ahorro' ? savings_operation : null, category_id, account_id, wallet_id, destination_account_id, destination_wallet_id, destination_category_id, description, amount, destination_amount, is_necessary })
     .eq('id', id)
 
   if (error) {

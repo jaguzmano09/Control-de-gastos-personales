@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getMonthSummary, getPendingReviewCount } from '@/lib/data/dashboard'
 import { currentYearMonth, formatYearMonth } from '@/lib/date-utils'
 import { getCategoryLocationBudgets } from '@/lib/data/category-location-budgets'
+import { formatMoney } from '@/lib/finance/currency'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 
@@ -18,7 +19,7 @@ const inputClass = 'input'
 
 type DashboardCategory = { id: string; name: string }
 type DashboardWallet = { id: string; name: string; account_id: string; accounts: { name: string } | null }
-type DashboardAccount = { id: string; name: string; is_active: boolean }
+type DashboardAccount = { id: string; name: string; is_active: boolean; currency_code: string }
 type CategoryBudget = { category_id: string; alert_threshold_percent: number | null }
 type WalletBudget = { wallet_id: string; assigned_amount: number; rollover_amount: number; total_budget: number; alert_threshold_percent: number | null }
 
@@ -38,6 +39,7 @@ export default async function DashboardHomePage({
     { data: categoriesData },
     { data: walletsData },
     { data: accountsData },
+    { data: foreignAccountsData },
     { data: categoryBudgetsData },
     { data: walletBudgetsData },
     summary,
@@ -46,7 +48,8 @@ export default async function DashboardHomePage({
   ] = await Promise.all([
     supabase.from('categories').select('id, name'),
     supabase.from('wallets').select('id, name, account_id, accounts(name)').eq('is_active', true),
-    supabase.from('accounts').select('id, name, is_active').eq('is_active', true).order('name'),
+    supabase.from('accounts').select('id, name, is_active, currency_code').eq('is_active', true).eq('currency_code', 'COP').order('name'),
+    supabase.from('accounts').select('id, name, is_active, currency_code').eq('is_active', true).neq('currency_code', 'COP').order('name'),
     supabase.from('category_budgets').select('category_id, alert_threshold_percent').eq('period_month', monthStart),
     supabase.from('wallet_budgets').select('wallet_id, assigned_amount, rollover_amount, total_budget, alert_threshold_percent').eq('period_month', monthStart).not('wallet_id', 'is', null),
     summaryPromise,
@@ -55,8 +58,12 @@ export default async function DashboardHomePage({
   ])
 
   const categories = categoriesData as DashboardCategory[] | null
-  const wallets = walletsData as DashboardWallet[] | null
   const accounts = accountsData as DashboardAccount[] | null
+  const foreignAccounts = (foreignAccountsData ?? []) as DashboardAccount[]
+  const foreignCurrencies = Array.from(new Set(foreignAccounts.map((account) => account.currency_code)))
+  const foreignSummaries = new Map(await Promise.all(foreignCurrencies.map(async (currency) => [currency, await getMonthSummary(supabase, monthStart, currency)] as const)))
+  const copAccountIds = new Set((accounts ?? []).map((account) => account.id))
+  const wallets = ((walletsData ?? []) as DashboardWallet[]).filter((wallet) => copAccountIds.has(wallet.account_id))
   const categoryBudgets = categoryBudgetsData as CategoryBudget[] | null
   const walletBudgets = walletBudgetsData as WalletBudget[] | null
   const categoryBudgetById = new Map((categoryBudgets ?? []).map((budget) => [budget.category_id, budget]))
@@ -200,6 +207,23 @@ export default async function DashboardHomePage({
           </form>
         </div>
       </header>
+
+      {foreignAccounts.length > 0 && <section className="rounded-2xl border border-black/10 bg-white p-5 shadow-sm sm:p-6" aria-label="Cuentas en otras monedas">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ledger-green">Otras monedas</p>
+        <h2 className="mt-1 font-serif text-2xl text-ledger-text">Cada saldo en su moneda</h2>
+        <p className="mt-1 text-xs leading-5 text-ledger-muted">Movimientos netos del periodo, sin sumarlos al resumen en COP. Consulta el disponible por cuenta y bolsillo en Cuentas.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {foreignAccounts.map((account) => {
+            const record = foreignSummaries.get(account.currency_code)?.accountById.get(account.id)
+            const netMovement = (record?.ingreso ?? 0) + (record?.transferIn ?? 0) - (record?.outflow ?? 0) - (record?.transferOut ?? 0)
+            return <div key={account.id} className="rounded-xl border border-black/[0.07] bg-[#f8faf8] p-4">
+              <p className="text-sm font-semibold text-ledger-text">{account.name} <span className="text-xs text-ledger-muted">· {account.currency_code}</span></p>
+              <p className="mt-2 text-xl font-semibold tabular-nums text-ledger-green">{formatMoney(netMovement, account.currency_code)}</p>
+              <p className="mt-1 text-xs text-ledger-muted">Movimiento neto del mes</p>
+            </div>
+          })}
+        </div>
+      </section>}
 
       <section>
         <div className="mb-4 flex items-end justify-between">

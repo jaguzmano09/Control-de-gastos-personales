@@ -26,10 +26,11 @@ export async function getCategoryLocationBudgets(
   supabase: SupabaseClient,
   periodMonth: string,
   summaryPromise: Promise<MonthSummary>,
+  currencyCode = 'COP',
 ) {
   const [{ data: accounts, error: accountsError }, { data: wallets, error: walletsError }, { data: budgets, error: budgetsError }, summary] = await Promise.all([
-    supabase.from('accounts').select('id, category_id, has_wallets'),
-    supabase.from('wallets').select('id, category_id'),
+    supabase.from('accounts').select('id, category_id, has_wallets, currency_code'),
+    supabase.from('wallets').select('id, category_id, account_id'),
     supabase.from('wallet_budgets').select('wallet_id, account_id, assigned_amount, rollover_amount, total_budget').eq('period_month', periodMonth),
     summaryPromise,
   ])
@@ -43,6 +44,7 @@ export async function getCategoryLocationBudgets(
     budget,
   ]))
   const byCategory = new Map<string, CategoryLocationBudget>()
+  const accountIds = new Set((accounts ?? []).filter((account) => account.currency_code === currencyCode).map((account) => account.id))
   const addLocation = (
     categoryId: string | null,
     key: string,
@@ -70,7 +72,7 @@ export async function getCategoryLocationBudgets(
   }
 
   for (const account of accounts ?? []) {
-    if (account.has_wallets || !account.category_id) continue
+    if (account.currency_code !== currencyCode || account.has_wallets || !account.category_id) continue
     const accountSummary = summary.accountById.get(account.id)
     addLocation(
       account.category_id,
@@ -82,6 +84,7 @@ export async function getCategoryLocationBudgets(
   }
 
   for (const wallet of wallets ?? []) {
+    if (!accountIds.has(wallet.account_id)) continue
     addLocation(
       wallet.category_id,
       `wallet:${wallet.id}`,

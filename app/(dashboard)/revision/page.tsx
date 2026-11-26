@@ -4,7 +4,7 @@ import { resolveDuplicate } from '@/lib/actions/review'
 import { RolloverReviewCard } from './RolloverReviewCard'
 import { currentYearMonth, yearMonthToDate } from '@/lib/date-utils'
 
-// Debe coincidir exactamente con el tipo Transaction que espera ReviewCard
+// Keep this shape aligned with the transaction props used by ReviewCard.
 interface PendingTransaction {
   id: string
   occurred_at: string
@@ -100,6 +100,7 @@ export default async function RevisionPage({ searchParams }: { searchParams: Pro
       .from('accounts')
       .select('id, name, has_wallets, category_id')
       .eq('is_active', true)
+      .eq('currency_code', 'COP')
       .order('name'),
 
     supabase
@@ -115,7 +116,7 @@ export default async function RevisionPage({ searchParams }: { searchParams: Pro
       .order('target_period_month', { ascending: false }),
   ])
 
-  // Convertimos los resultados de Supabase a los tipos que utilizan los componentes.
+  // Adapt database rows to the review component shapes.
   const pendientes = (rawPendientes ?? []) as unknown as PendingTransaction[]
   const duplicados = (rawDuplicados ?? []) as unknown as DuplicateTransaction[]
   const categories = (rawCategories ?? []) as unknown as Category[]
