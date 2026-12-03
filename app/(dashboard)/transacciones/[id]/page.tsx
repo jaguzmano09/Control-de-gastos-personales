@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getExpenseLocationStatusesWithYield } from '@/lib/data/expense-location-status'
 import { yearMonthToDate } from '@/lib/date-utils'
+import { getDailyCopReferenceRates } from '@/lib/finance/exchange-rates'
 import { EditTransaccionForm } from './EditTransaccionForm'
 
 export default async function TransaccionDetallePage({
@@ -25,6 +26,22 @@ export default async function TransaccionDetallePage({
     supabase.from('wallets').select('id, name, account_id, category_id').eq('is_active', true).order('name'),
     getExpenseLocationStatusesWithYield(supabase, periodMonth),
   ])
+  const initialCopRates = await getDailyCopReferenceRates((accounts ?? []).map((account) => account.currency_code), transaction.occurred_at.slice(0, 10))
+  if (transaction.source_cop_rate && transaction.source_cop_rate_date) initialCopRates[accounts?.find((account) => account.id === transaction.account_id)?.currency_code ?? ''] = {
+    currencyCode: accounts?.find((account) => account.id === transaction.account_id)?.currency_code ?? '',
+    rateToCop: Number(transaction.source_cop_rate),
+    rateDate: transaction.source_cop_rate_date,
+    source: transaction.source_cop_rate_source === 'manual' ? 'manual' : 'frankfurter_reference',
+  }
+  if (transaction.destination_cop_rate && transaction.destination_cop_rate_date && transaction.destination_account_id) {
+    const destinationCurrency = accounts?.find((account) => account.id === transaction.destination_account_id)?.currency_code ?? ''
+    initialCopRates[destinationCurrency] = {
+      currencyCode: destinationCurrency,
+      rateToCop: Number(transaction.destination_cop_rate),
+      rateDate: transaction.destination_cop_rate_date,
+      source: transaction.destination_cop_rate_source === 'manual' ? 'manual' : 'frankfurter_reference',
+    }
+  }
 
   return (
     <div className="max-w-lg">
@@ -38,6 +55,7 @@ export default async function TransaccionDetallePage({
         initialPeriodMonth={periodMonth}
         locationStatuses={locationStatuses}
         error={error}
+        initialCopRates={initialCopRates}
       />
     </div>
   )

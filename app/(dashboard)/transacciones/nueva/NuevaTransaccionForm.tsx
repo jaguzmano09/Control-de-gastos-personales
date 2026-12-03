@@ -7,6 +7,9 @@ import { createManualTransaction, refreshExpenseLocationStatuses } from '@/lib/a
 import type { ExpenseLocationStatusWithYield } from '@/lib/data/expense-location-status'
 import { getTransferLocationError } from '@/lib/finance/transfer'
 import { effectiveExchangeRate, formatExchangeRate, formatMoney } from '@/lib/finance/currency'
+import { CopReferenceRateField } from '@/components/transactions/CopReferenceRateField'
+import { useCopReferenceRates } from '@/lib/finance/use-cop-reference-rates'
+import type { CopReferenceRates } from '@/lib/finance/exchange-rates'
 
 const TYPES = ['Gasto', 'Ingreso', 'Transferencia', 'Inversion'] as const
 
@@ -25,6 +28,7 @@ export function NuevaTransaccionForm({
   currentPeriodMonth,
   locationStatuses: initialLocationStatuses,
   purchaseDraftId,
+  initialCopRates,
 }: {
   categories: Category[]
   accounts: Account[]
@@ -34,6 +38,7 @@ export function NuevaTransaccionForm({
   currentPeriodMonth: string
   locationStatuses: ExpenseLocationStatusWithYield[]
   purchaseDraftId?: string
+  initialCopRates: CopReferenceRates
 }) {
   const selectableAccounts = purchaseDraftId ? accounts.filter((account) => account.currency_code === 'COP') : accounts
   const [step, setStep] = useState<'form' | 'confirm'>('form')
@@ -61,6 +66,11 @@ export function NuevaTransaccionForm({
   const [locationStatuses, setLocationStatuses] = useState(initialLocationStatuses)
   const [isLoadingStatuses, setIsLoadingStatuses] = useState(false)
   const [statusLoadFailed, setStatusLoadFailed] = useState(false)
+  const destinationAccount = accounts.find((a) => a.id === destinationAccountId)
+  const sourceCurrency = accounts.find((a) => a.id === accountId)?.currency_code ?? 'COP'
+  const destinationCurrency = destinationAccount?.currency_code ?? 'COP'
+  const copRateCurrencies = type === 'Transferencia' ? [sourceCurrency, destinationCurrency] : [sourceCurrency]
+  const { rates: copRates, referenceRates, update: updateCopRate, reset: resetCopRate } = useCopReferenceRates(copRateCurrencies, occurredAt, initialCopRates)
 
   const statusByTarget = useMemo(
     () => new Map(locationStatuses.map((status) => [`${status.location_type}:${status.location_id}`, status])),
@@ -75,9 +85,8 @@ export function NuevaTransaccionForm({
 
   const categoryName = categories.find((c) => c.id === categoryId)?.name
   const walletName = wallets.find((w) => w.id === walletId)?.name
-  const destinationAccount = accounts.find((a) => a.id === destinationAccountId)
-  const sourceCurrency = selectedAccount?.currency_code ?? 'COP'
-  const destinationCurrency = destinationAccount?.currency_code ?? 'COP'
+  const sourceCopRate = copRates[sourceCurrency]
+  const destinationCopRate = copRates[destinationCurrency]
   const isCurrencyConversion = type === 'Transferencia' && sourceCurrency !== destinationCurrency
   const exchangeRate = isCurrencyConversion ? effectiveExchangeRate(Number(amount), Number(destinationAmount)) : null
   const destinationWallets = useMemo(() => wallets.filter((w) => w.account_id === destinationAccountId), [wallets, destinationAccountId])
@@ -134,6 +143,8 @@ export function NuevaTransaccionForm({
     if ((type === 'Gasto' || type === 'Ingreso') && !sourceCategoryForSubmission) return
     if (type === 'Transferencia' && (transferBlockReason || !sourceCategoryForSubmission || !destinationCategoryForSubmission)) return
     if (isCurrencyConversion && (!exchangeRate || !Number.isFinite(Number(destinationAmount)))) return
+    if (sourceCurrency !== 'COP' && (!sourceCopRate || !Number.isFinite(Number(sourceCopRate.value)) || Number(sourceCopRate.value) <= 0)) return
+    if (type === 'Transferencia' && destinationCurrency !== 'COP' && (!destinationCopRate || !Number.isFinite(Number(destinationCopRate.value)) || Number(destinationCopRate.value) <= 0)) return
     setStep('confirm')
   }
 
@@ -248,6 +259,11 @@ export function NuevaTransaccionForm({
             {exchangeRate && <p className="mt-1 text-xs leading-5 text-ledger-muted">Comprueba esta tasa frente al comprobante P2P antes de guardar. No es una cotización de mercado.</p>}
           </section>}
 
+          <div className="space-y-3">
+            <CopReferenceRateField currencyCode={sourceCurrency} value={sourceCopRate?.value ?? ''} rateDate={sourceCopRate?.date ?? ''} rateSource={sourceCopRate?.source ?? 'frankfurter_reference'} onChange={(value, source) => updateCopRate(sourceCurrency, value, source)} hasDailyReference={!!referenceRates[sourceCurrency]} onUseDailyReference={() => resetCopRate(sourceCurrency)} />
+            {type === 'Transferencia' && destinationCurrency !== sourceCurrency && <CopReferenceRateField currencyCode={destinationCurrency} value={destinationCopRate?.value ?? ''} rateDate={destinationCopRate?.date ?? ''} rateSource={destinationCopRate?.source ?? 'frankfurter_reference'} onChange={(value, source) => updateCopRate(destinationCurrency, value, source)} hasDailyReference={!!referenceRates[destinationCurrency]} onUseDailyReference={() => resetCopRate(destinationCurrency)} />}
+          </div>
+
           <div>
             <label className="block text-sm text-ledger-text">¿Necesario?</label>
             <select value={isNecessary} onChange={(e) => setIsNecessary(e.target.value)} className={inputClass}>
@@ -280,6 +296,8 @@ export function NuevaTransaccionForm({
                 <Row label="Categoría de destino" value={categories.find((category) => category.id === destinationCategoryForSubmission)?.name ?? 'Sin asignar'} />
               </>}
               <Row label="Descripción" value={description || '—'} />
+              {sourceCurrency !== 'COP' && <Row label={`Referencia COP · ${sourceCurrency}`} value={`${formatMoney(Number(sourceCopRate?.value ?? 0), 'COP')} · ${sourceCopRate?.date ?? 'sin fecha'}`} />}
+              {type === 'Transferencia' && destinationCurrency !== 'COP' && destinationCurrency !== sourceCurrency && <Row label={`Referencia COP · ${destinationCurrency}`} value={`${formatMoney(Number(destinationCopRate?.value ?? 0), 'COP')} · ${destinationCopRate?.date ?? 'sin fecha'}`} />}
               <Row label={isCurrencyConversion ? 'Sale' : 'Monto'} value={formatMoney(Number(amount), sourceCurrency)} />
               {isCurrencyConversion && <><Row label="Llega" value={formatMoney(Number(destinationAmount), destinationCurrency)} /><Row label="Tasa efectiva" value={formatExchangeRate(exchangeRate ?? 0, sourceCurrency, destinationCurrency)} /></>}
               {isNecessary && <Row label="¿Necesario?" value={isNecessary === 'true' ? 'Sí' : 'No'} />}
@@ -301,6 +319,12 @@ export function NuevaTransaccionForm({
           <input type="hidden" name="description" value={description} />
           <input type="hidden" name="amount" value={amount} />
           <input type="hidden" name="destination_amount" value={isCurrencyConversion ? destinationAmount : ''} />
+          <input type="hidden" name="source_cop_rate" value={sourceCurrency === 'COP' ? '1' : sourceCopRate?.value ?? ''} />
+          <input type="hidden" name="source_cop_rate_date" value={sourceCurrency === 'COP' ? occurredAt : sourceCopRate?.date ?? ''} />
+          <input type="hidden" name="source_cop_rate_source" value={sourceCurrency === 'COP' ? 'cop' : sourceCopRate?.source ?? ''} />
+          <input type="hidden" name="destination_cop_rate" value={type !== 'Transferencia' ? '' : destinationCurrency === 'COP' ? '1' : destinationCopRate?.value ?? ''} />
+          <input type="hidden" name="destination_cop_rate_date" value={type !== 'Transferencia' ? '' : destinationCurrency === 'COP' ? occurredAt : destinationCopRate?.date ?? ''} />
+          <input type="hidden" name="destination_cop_rate_source" value={type !== 'Transferencia' ? '' : destinationCurrency === 'COP' ? 'cop' : destinationCopRate?.source ?? ''} />
           <input type="hidden" name="is_necessary" value={isNecessary} />
 
           {error && <p role="alert" className="feedback feedback-error">{decodeURIComponent(error)}</p>}

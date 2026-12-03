@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { validTransactionFields } from '@/lib/finance/validate-transaction'
 import { buildOcrReviewMetadata } from '@/lib/ocr/review-metrics'
+import { getDailyCopReferenceRates } from '@/lib/finance/exchange-rates'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID_PATTERN.test(value)
@@ -47,7 +48,7 @@ export async function confirmTransaction(formData: FormData) {
   }
 
   const [{ data: account, error: accountError }, { data: category, error: categoryError }] = await Promise.all([
-    supabase.from('accounts').select('id, category_id, has_wallets').eq('id', account_id).eq('user_id', user.id).eq('is_active', true).maybeSingle(),
+    supabase.from('accounts').select('id, category_id, has_wallets, currency_code').eq('id', account_id).eq('user_id', user.id).eq('is_active', true).maybeSingle(),
     supabase.from('categories').select('id').eq('id', category_id).eq('user_id', user.id).eq('is_active', true).maybeSingle(),
   ])
   if (accountError || categoryError || !account || !category) redirect('/revision?error=location')
@@ -65,10 +66,18 @@ export async function confirmTransaction(formData: FormData) {
   const reviewMetadata = current.source === 'ocr'
     ? buildOcrReviewMetadata(current.raw_data, current, { amount, occurred_at })
     : undefined
+  const reviewRates = await getDailyCopReferenceRates([account.currency_code], occurred_at)
+  const sourceCopRate = reviewRates[account.currency_code]
+  if (account.currency_code !== 'COP' && !sourceCopRate) redirect('/revision?error=rate')
 
   const { data: updated, error } = await supabase
     .from('transactions')
     .update({ status: 'confirmada', occurred_at, category_id, account_id, wallet_id: wallet_id || null, description, amount,
+      ...(account.currency_code === 'COP'
+        ? { source_cop_rate: 1, source_cop_rate_date: occurred_at, source_cop_rate_source: 'cop' }
+        : sourceCopRate
+          ? { source_cop_rate: sourceCopRate.rateToCop, source_cop_rate_date: sourceCopRate.rateDate, source_cop_rate_source: sourceCopRate.source }
+          : {}),
       ...(reviewMetadata ? { raw_data: reviewMetadata } : {}),
     })
     .eq('id', id)
@@ -145,6 +154,11 @@ export async function resolveDuplicate(formData: FormData) {
   if (duplicateDecision !== 'true' && duplicateDecision !== 'false') throw new Error('La decisión no es válida')
   const wasDuplicate = duplicateDecision === 'true'
 
+  const { data: transaction, error: transactionError } = await supabase.from('transactions')
+    .select('id, account_id, type, occurred_at, destination_account_id')
+    .eq('id', id).eq('user_id', user.id).eq('status', 'duplicado').maybeSingle()
+  if (transactionError || !transaction) throw new Error('El movimiento duplicado ya no está disponible')
+
   if (matchedId) {
     const { data: match, error: matchError } = await supabase.from('transactions')
       .select('id')
@@ -155,9 +169,30 @@ export async function resolveDuplicate(formData: FormData) {
     if (matchError || !match) throw new Error('La coincidencia ya no está disponible')
   }
 
+  let ratesUpdate: Record<string, number | string | null> = {}
+  if (!wasDuplicate) {
+    const accountIds = Array.from(new Set([transaction.account_id, ...(transaction.destination_account_id ? [transaction.destination_account_id] : [])]))
+    const { data: accounts } = await supabase.from('accounts').select('id, currency_code').eq('user_id', user.id).in('id', accountIds)
+    if (!accounts || accounts.length !== accountIds.length) throw new Error('No se pudo verificar la moneda de las cuentas')
+    const quotes = await getDailyCopReferenceRates(accounts.map((account) => account.currency_code), transaction.occurred_at)
+    const source = accounts.find((account) => account.id === transaction.account_id)
+    const destination = accounts.find((account) => account.id === transaction.destination_account_id)
+    const sourceRate = source?.currency_code === 'COP' ? null : quotes[source?.currency_code ?? '']
+    const destinationRate = destination?.currency_code === 'COP' ? null : quotes[destination?.currency_code ?? '']
+    if ((source && source.currency_code !== 'COP' && !sourceRate) || (destination && destination.currency_code !== 'COP' && !destinationRate)) throw new Error('No hay una tasa diaria disponible para confirmar este movimiento')
+    ratesUpdate = {
+      source_cop_rate: sourceRate?.rateToCop ?? 1,
+      source_cop_rate_date: sourceRate?.rateDate ?? transaction.occurred_at,
+      source_cop_rate_source: sourceRate?.source ?? 'cop',
+      ...(transaction.type === 'Transferencia' && destination
+        ? { destination_cop_rate: destinationRate?.rateToCop ?? 1, destination_cop_rate_date: destinationRate?.rateDate ?? transaction.occurred_at, destination_cop_rate_source: destinationRate?.source ?? 'cop' }
+        : {}),
+    }
+  }
+
   const { data: updated, error: updateError } = await supabase
     .from('transactions')
-    .update({ status: wasDuplicate ? 'descartada' : 'confirmada' })
+    .update({ status: wasDuplicate ? 'descartada' : 'confirmada', ...ratesUpdate })
     .eq('id', id)
     .eq('user_id', user.id)
     .eq('status', 'duplicado')

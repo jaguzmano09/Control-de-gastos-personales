@@ -1,8 +1,9 @@
 import { createClient } from '@/lib/supabase/server'
 import { getMonthSummary, getPendingReviewCount } from '@/lib/data/dashboard'
-import { currentYearMonth, formatYearMonth } from '@/lib/date-utils'
+import { currentYearMonth, formatYearMonth, todayInBogota } from '@/lib/date-utils'
 import { getCategoryLocationBudgets } from '@/lib/data/category-location-budgets'
 import { formatMoney } from '@/lib/finance/currency'
+import { getDailyCopReferenceRates } from '@/lib/finance/exchange-rates'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 
@@ -62,6 +63,7 @@ export default async function DashboardHomePage({
   const foreignAccounts = (foreignAccountsData ?? []) as DashboardAccount[]
   const foreignCurrencies = Array.from(new Set(foreignAccounts.map((account) => account.currency_code)))
   const foreignSummaries = new Map(await Promise.all(foreignCurrencies.map(async (currency) => [currency, await getMonthSummary(supabase, monthStart, currency)] as const)))
+  const foreignCopRates = await getDailyCopReferenceRates(foreignCurrencies, todayInBogota())
   const copAccountIds = new Set((accounts ?? []).map((account) => account.id))
   const wallets = ((walletsData ?? []) as DashboardWallet[]).filter((wallet) => copAccountIds.has(wallet.account_id))
   const categoryBudgets = categoryBudgetsData as CategoryBudget[] | null
@@ -207,23 +209,6 @@ export default async function DashboardHomePage({
           </form>
         </div>
       </header>
-
-      {foreignAccounts.length > 0 && <section className="rounded-2xl border border-black/10 bg-white p-5 shadow-sm sm:p-6" aria-label="Cuentas en otras monedas">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ledger-green">Otras monedas</p>
-        <h2 className="mt-1 font-serif text-2xl text-ledger-text">Cada saldo en su moneda</h2>
-        <p className="mt-1 text-xs leading-5 text-ledger-muted">Movimientos netos del periodo, sin sumarlos al resumen en COP. Consulta el disponible por cuenta y bolsillo en Cuentas.</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {foreignAccounts.map((account) => {
-            const record = foreignSummaries.get(account.currency_code)?.accountById.get(account.id)
-            const netMovement = (record?.ingreso ?? 0) + (record?.transferIn ?? 0) - (record?.outflow ?? 0) - (record?.transferOut ?? 0)
-            return <div key={account.id} className="rounded-xl border border-black/[0.07] bg-[#f8faf8] p-4">
-              <p className="text-sm font-semibold text-ledger-text">{account.name} <span className="text-xs text-ledger-muted">· {account.currency_code}</span></p>
-              <p className="mt-2 text-xl font-semibold tabular-nums text-ledger-green">{formatMoney(netMovement, account.currency_code)}</p>
-              <p className="mt-1 text-xs text-ledger-muted">Movimiento neto del mes</p>
-            </div>
-          })}
-        </div>
-      </section>}
 
       <section>
         <div className="mb-4 flex items-end justify-between">
@@ -448,11 +433,11 @@ export default async function DashboardHomePage({
             </span>
             <div>
               <h2 className="font-serif text-xl text-ledger-text sm:text-2xl">Estado de cuentas</h2>
-              <p className="mt-1 text-sm text-ledger-muted">Consulta el saldo y el movimiento de cada cuenta.</p>
+              <p className="mt-1 text-sm text-ledger-muted">Consulta saldos y movimientos en su moneda original.</p>
             </div>
           </div>
           <span className="hidden rounded-full bg-sky-100 px-3 py-1 text-xs font-medium text-sky-700 sm:inline-flex">
-            {accounts?.length ?? 0} activas
+            {(accounts?.length ?? 0) + foreignAccounts.length} activas
           </span>
         </summary>
         <div className="bg-black/[0.015] p-4 sm:p-6">
@@ -578,6 +563,34 @@ export default async function DashboardHomePage({
             <p className="text-sm text-ledger-muted">No hay cuentas activas para mostrar.</p>
           )}
         </div>
+        {foreignAccounts.length > 0 && <div className="mt-6 border-t border-black/10 pt-5" aria-label="Cuentas multimoneda">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-ledger-text">Cuentas multimoneda</h3>
+              <p className="mt-1 text-xs text-ledger-muted">Disponible del periodo seleccionado; equivalente COP según una referencia diaria estimada.</p>
+            </div>
+            <Link href="/cuentas" className="text-xs font-medium text-ledger-green underline underline-offset-2">Administrar cuentas</Link>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {foreignAccounts.map((account) => {
+              const balance = foreignSummaries.get(account.currency_code)?.accountById.get(account.id)?.balance ?? 0
+              const rate = foreignCopRates[account.currency_code]
+              return <article key={account.id} className="rounded-xl border border-sky-200/80 bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <h4 className="text-sm font-semibold text-ledger-text">{account.name}</h4>
+                  <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-800">{account.currency_code}</span>
+                </div>
+                <p className="mt-3 text-xs text-ledger-muted">Disponible en moneda original</p>
+                <p className="mt-0.5 break-words text-xl font-semibold tabular-nums text-ledger-text">{formatMoney(balance, account.currency_code)}</p>
+                <div className="mt-3 border-t border-black/5 pt-3">
+                  <p className="text-xs text-ledger-muted">Equivalente estimado en COP</p>
+                  <p className="mt-0.5 text-base font-semibold tabular-nums text-ledger-green">{rate ? formatCOP(balance * rate.rateToCop) : 'Sin tasa disponible'}</p>
+                  {rate && <p className="mt-1 text-[11px] leading-4 text-ledger-muted">1 {account.currency_code} = {formatCOP(rate.rateToCop)} · Frankfurter · {rate.rateDate}</p>}
+                </div>
+              </article>
+            })}
+          </div>
+        </div>}
         {accountsWithoutMovement.length > 0 && (
           <details className="mt-5 overflow-hidden rounded-2xl border border-black/10 bg-white">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 [&::-webkit-details-marker]:hidden">

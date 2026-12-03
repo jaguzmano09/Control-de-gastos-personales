@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { getExpenseLocationStatusesWithYield } from '@/lib/data/expense-location-status'
 import { todayInBogota, yearMonthToDate } from '@/lib/date-utils'
+import { getDailyCopReferenceRates } from '@/lib/finance/exchange-rates'
 import { NuevaTransaccionForm } from './NuevaTransaccionForm'
 
 export default async function NuevaTransaccionPage({
@@ -22,6 +23,7 @@ export default async function NuevaTransaccionPage({
     getExpenseLocationStatusesWithYield(supabase, currentPeriodMonth),
   ])
   const draftTotal = (draft?.shopping_purchase_draft_lines ?? []).reduce((total: number, line: { quantity: number; actual_unit_price: number }) => total + line.quantity * line.actual_unit_price, 0)
+  const initialCopRates = await getDailyCopReferenceRates((accounts ?? []).map((account) => account.currency_code), defaultOccurredAt)
 
   if (purchase_draft_id && (!draft || draft.status !== 'borrador' || draftTotal <= 0)) {
     return <div className="max-w-2xl"><p className="rounded-sm border border-red-200 bg-red-50 p-3 text-sm text-red-700">El borrador de compra no está disponible.</p></div>
@@ -43,6 +45,7 @@ export default async function NuevaTransaccionPage({
         currentPeriodMonth={currentPeriodMonth}
         locationStatuses={locationStatuses}
         purchaseDraftId={purchase_draft_id}
+        initialCopRates={initialCopRates}
         initialValues={{ occurredAt: defaultOccurredAt, description: draft?.description ?? description, amount: draft ? String(draftTotal) : amount }}
       />
     </div>

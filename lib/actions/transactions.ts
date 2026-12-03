@@ -10,6 +10,17 @@ import type { Database } from '@/lib/types/database.types'
 
 type TransactionType = Database['public']['Enums']['transaction_type']
 type SavingsOperation = 'ingreso' | 'retiro'
+type RateSource = 'cop' | 'frankfurter_reference' | 'manual'
+
+function readCopRate(formData: FormData, prefix: 'source' | 'destination', currencyCode: string, occurredAt: string) {
+  if (currencyCode === 'COP') return { rate: 1, date: occurredAt, source: 'cop' as RateSource }
+  const rate = Number(formData.get(`${prefix}_cop_rate`))
+  const date = String(formData.get(`${prefix}_cop_rate_date`) ?? '')
+  const source = String(formData.get(`${prefix}_cop_rate_source`) ?? '') as RateSource
+  if (!Number.isFinite(rate) || rate <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)
+    || !['frankfurter_reference', 'manual'].includes(source)) return null
+  return { rate, date, source }
+}
 
 export async function refreshExpenseLocationStatuses(periodMonth: string) {
   if (!/^\d{4}-\d{2}-01$/.test(periodMonth)) throw new Error('Mes inválido')
@@ -63,6 +74,14 @@ export async function createManualTransaction(formData: FormData) {
     || (!isConversion && destination_amount !== null)) {
     redirect('/transacciones/nueva?error=' + encodeURIComponent('Revisa las cuentas, sus monedas y el monto recibido.'))
   }
+  const sourceCopRate = sourceAccount ? readCopRate(formData, 'source', sourceAccount.currency_code, occurred_at) : null
+  const destinationCopRate = type === 'Transferencia' && destinationAccount
+    ? readCopRate(formData, 'destination', destinationAccount.currency_code, occurred_at)
+      ?? (destinationAccount.currency_code === sourceAccount?.currency_code ? sourceCopRate : null)
+    : null
+  if (!sourceCopRate || (type === 'Transferencia' && !destinationCopRate)) {
+    redirect('/transacciones/nueva?error=' + encodeURIComponent('Ingresa una tasa de referencia COP válida para cada moneda extranjera involucrada.'))
+  }
   if (purchaseDraftId && sourceAccount.currency_code !== 'COP') {
     redirect('/transacciones/nueva?error=' + encodeURIComponent('La compra del mercado está registrada en COP. Selecciona una cuenta en COP.'))
   }
@@ -95,6 +114,12 @@ export async function createManualTransaction(formData: FormData) {
     wallet_id,
     destination_account_id,
     destination_amount,
+    source_cop_rate: sourceCopRate.rate,
+    source_cop_rate_date: sourceCopRate.date,
+    source_cop_rate_source: sourceCopRate.source,
+    destination_cop_rate: destinationCopRate?.rate ?? null,
+    destination_cop_rate_date: destinationCopRate?.date ?? null,
+    destination_cop_rate_source: destinationCopRate?.source ?? null,
     destination_wallet_id,
     destination_category_id,
     description,
@@ -167,10 +192,18 @@ export async function updateTransaction(formData: FormData) {
     || (!isConversion && destination_amount !== null)) {
     redirect(`/transacciones/${id}?error=` + encodeURIComponent('Revisa las cuentas, sus monedas y el monto recibido.'))
   }
+  const sourceCopRate = sourceAccount ? readCopRate(formData, 'source', sourceAccount.currency_code, occurred_at) : null
+  const destinationCopRate = type === 'Transferencia' && destinationAccount
+    ? readCopRate(formData, 'destination', destinationAccount.currency_code, occurred_at)
+      ?? (destinationAccount.currency_code === sourceAccount?.currency_code ? sourceCopRate : null)
+    : null
+  if (!sourceCopRate || (type === 'Transferencia' && !destinationCopRate)) {
+    redirect(`/transacciones/${id}?error=` + encodeURIComponent('Ingresa una tasa de referencia COP válida para cada moneda extranjera involucrada.'))
+  }
 
   const { error } = await supabase
     .from('transactions')
-    .update({ occurred_at, type, savings_operation: type === 'Ahorro' ? savings_operation : null, category_id, account_id, wallet_id, destination_account_id, destination_wallet_id, destination_category_id, description, amount, destination_amount, is_necessary })
+    .update({ occurred_at, type, savings_operation: type === 'Ahorro' ? savings_operation : null, category_id, account_id, wallet_id, destination_account_id, destination_wallet_id, destination_category_id, description, amount, destination_amount, is_necessary, source_cop_rate: sourceCopRate.rate, source_cop_rate_date: sourceCopRate.date, source_cop_rate_source: sourceCopRate.source, destination_cop_rate: destinationCopRate?.rate ?? null, destination_cop_rate_date: destinationCopRate?.date ?? null, destination_cop_rate_source: destinationCopRate?.source ?? null })
     .eq('id', id)
 
   if (error) {

@@ -767,6 +767,9 @@ export type Database = {
           description: string | null
           destination_account_id: string | null
           destination_amount: number | null
+          destination_cop_rate: number | null
+          destination_cop_rate_date: string | null
+          destination_cop_rate_source: string | null
           destination_category_id: string | null
           destination_wallet_id: string | null
           external_reference: string | null
@@ -776,6 +779,9 @@ export type Database = {
           occurred_at: string
           raw_data: Json | null
           savings_operation: string | null
+          source_cop_rate: number | null
+          source_cop_rate_date: string | null
+          source_cop_rate_source: string | null
           source: Database["public"]["Enums"]["transaction_source"]
           status: Database["public"]["Enums"]["transaction_status"]
           submission_id: string | null
@@ -793,6 +799,9 @@ export type Database = {
           description?: string | null
           destination_account_id?: string | null
           destination_amount?: number | null
+          destination_cop_rate?: number | null
+          destination_cop_rate_date?: string | null
+          destination_cop_rate_source?: string | null
           destination_category_id?: string | null
           destination_wallet_id?: string | null
           external_reference?: string | null
@@ -802,6 +811,9 @@ export type Database = {
           occurred_at: string
           raw_data?: Json | null
           savings_operation?: string | null
+          source_cop_rate?: number | null
+          source_cop_rate_date?: string | null
+          source_cop_rate_source?: string | null
           source?: Database["public"]["Enums"]["transaction_source"]
           status: Database["public"]["Enums"]["transaction_status"]
           submission_id?: string | null
@@ -819,6 +831,9 @@ export type Database = {
           description?: string | null
           destination_account_id?: string | null
           destination_amount?: number | null
+          destination_cop_rate?: number | null
+          destination_cop_rate_date?: string | null
+          destination_cop_rate_source?: string | null
           destination_category_id?: string | null
           destination_wallet_id?: string | null
           external_reference?: string | null
@@ -828,6 +843,9 @@ export type Database = {
           occurred_at?: string
           raw_data?: Json | null
           savings_operation?: string | null
+          source_cop_rate?: number | null
+          source_cop_rate_date?: string | null
+          source_cop_rate_source?: string | null
           source?: Database["public"]["Enums"]["transaction_source"]
           status?: Database["public"]["Enums"]["transaction_status"]
           submission_id?: string | null

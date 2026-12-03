@@ -6,6 +6,9 @@ import { updateTransaction, deleteTransaction, refreshExpenseLocationStatuses } 
 import type { ExpenseLocationStatusWithYield } from '@/lib/data/expense-location-status'
 import { getTransferLocationError } from '@/lib/finance/transfer'
 import { effectiveExchangeRate, formatExchangeRate, formatMoney } from '@/lib/finance/currency'
+import { CopReferenceRateField } from '@/components/transactions/CopReferenceRateField'
+import { useCopReferenceRates } from '@/lib/finance/use-cop-reference-rates'
+import type { CopReferenceRates } from '@/lib/finance/exchange-rates'
 
 const TYPES = ['Gasto', 'Ingreso', 'Transferencia', 'Inversion'] as const
 
@@ -28,13 +31,19 @@ type Transaction = {
   description: string | null
   amount: number
   destination_amount: number | null
+  source_cop_rate: number | null
+  source_cop_rate_date: string | null
+  source_cop_rate_source: string | null
+  destination_cop_rate: number | null
+  destination_cop_rate_date: string | null
+  destination_cop_rate_source: string | null
   is_necessary: boolean | null
   source: string
   status: string
 }
 
 export function EditTransaccionForm({
-  transaction, categories, accounts, wallets, error, initialPeriodMonth, locationStatuses: initialLocationStatuses,
+  transaction, categories, accounts, wallets, error, initialPeriodMonth, locationStatuses: initialLocationStatuses, initialCopRates,
 }: {
   transaction: Transaction
   categories: Category[]
@@ -43,6 +52,7 @@ export function EditTransaccionForm({
   error?: string
   initialPeriodMonth: string
   locationStatuses: ExpenseLocationStatusWithYield[]
+  initialCopRates: CopReferenceRates
 }) {
   const [occurredAt, setOccurredAt] = useState(transaction.occurred_at.slice(0, 10))
   const [accountId, setAccountId] = useState(transaction.account_id)
@@ -54,6 +64,12 @@ export function EditTransaccionForm({
   const [destinationCategoryChoice, setDestinationCategoryChoice] = useState(transaction.destination_category_id ?? '')
   const [amount, setAmount] = useState(String(transaction.amount))
   const [destinationAmount, setDestinationAmount] = useState(transaction.destination_amount === null ? '' : String(transaction.destination_amount))
+  const sourceCurrency = accounts.find((account) => account.id === accountId)?.currency_code ?? 'COP'
+  const destinationCurrency = accounts.find((account) => account.id === destinationAccountId)?.currency_code ?? 'COP'
+  const copRateCurrencies = type === 'Transferencia' ? [sourceCurrency, destinationCurrency] : [sourceCurrency]
+  const { rates: copRates, referenceRates, update: updateCopRate, reset: resetCopRate } = useCopReferenceRates(copRateCurrencies, occurredAt, initialCopRates)
+  const sourceCopRate = copRates[sourceCurrency] ?? (transaction.source_cop_rate ? { value: String(transaction.source_cop_rate), date: transaction.source_cop_rate_date ?? occurredAt, source: (transaction.source_cop_rate_source ?? 'manual') as 'manual' | 'frankfurter_reference' | 'cop' } : undefined)
+  const destinationCopRate = copRates[destinationCurrency] ?? (transaction.destination_cop_rate ? { value: String(transaction.destination_cop_rate), date: transaction.destination_cop_rate_date ?? occurredAt, source: (transaction.destination_cop_rate_source ?? 'manual') as 'manual' | 'frankfurter_reference' | 'cop' } : undefined)
   const [locationStatuses, setLocationStatuses] = useState(initialLocationStatuses)
   const [statusPeriodMonth, setStatusPeriodMonth] = useState(initialPeriodMonth)
   const [isLoadingStatuses, setIsLoadingStatuses] = useState(false)
@@ -90,8 +106,6 @@ export function EditTransaccionForm({
     [wallets, accountId]
   )
   const destinationAccount = accounts.find((account) => account.id === destinationAccountId)
-  const sourceCurrency = selectedAccount?.currency_code ?? 'COP'
-  const destinationCurrency = destinationAccount?.currency_code ?? 'COP'
   const isCurrencyConversion = type === 'Transferencia' && sourceCurrency !== destinationCurrency
   const exchangeRate = isCurrencyConversion ? effectiveExchangeRate(Number(amount), Number(destinationAmount)) : null
   const destinationWallets = useMemo(
@@ -125,7 +139,9 @@ export function EditTransaccionForm({
             : !selectedLocationStatus?.category_id ? `No se puede guardar el gasto: ${selectedLocationStatus?.location_name ?? (sourceWallet ? `${selectedAccount.name} / ${sourceWallet.name}` : selectedAccount.name)} no tiene una categoría ni un presupuesto categorizado para este mes. Registra primero un ingreso o una transferencia para asignarlos.`
               : !selectedLocationStatus.budget_assigned ? `No se puede guardar el gasto: ${selectedLocationStatus.location_name} tiene la categoría ${selectedLocationStatus.category_name ?? ''}, pero no tiene presupuesto asignado para este mes.`
                 : ''
-  const canSave = (type !== 'Gasto' || (!expenseBlockReason && !isLoadingStatuses)) && !transferBlockReason && (!isCurrencyConversion || exchangeRate !== null)
+  const hasSourceCopRate = sourceCurrency === 'COP' || (!!sourceCopRate && Number.isFinite(Number(sourceCopRate.value)) && Number(sourceCopRate.value) > 0)
+  const hasDestinationCopRate = type !== 'Transferencia' || destinationCurrency === 'COP' || (!!destinationCopRate && Number.isFinite(Number(destinationCopRate.value)) && Number(destinationCopRate.value) > 0)
+  const canSave = (type !== 'Gasto' || (!expenseBlockReason && !isLoadingStatuses)) && !transferBlockReason && (!isCurrencyConversion || exchangeRate !== null) && hasSourceCopRate && hasDestinationCopRate
 
   function optionDetails(status?: ExpenseLocationStatusWithYield, currencyCode = 'COP') {
     if (!status) return 'Sin categoría o presupuesto'
@@ -164,6 +180,12 @@ export function EditTransaccionForm({
         <input type="hidden" name="id" value={transaction.id} />
         <input type="hidden" name="category_id" value={sourceCategoryForSubmission} />
         <input type="hidden" name="destination_category_id" value={type === 'Transferencia' ? destinationCategoryForSubmission : ''} />
+        <input type="hidden" name="source_cop_rate" value={sourceCurrency === 'COP' ? '1' : sourceCopRate?.value ?? ''} />
+        <input type="hidden" name="source_cop_rate_date" value={sourceCurrency === 'COP' ? occurredAt : sourceCopRate?.date ?? ''} />
+        <input type="hidden" name="source_cop_rate_source" value={sourceCurrency === 'COP' ? 'cop' : sourceCopRate?.source ?? ''} />
+        <input type="hidden" name="destination_cop_rate" value={type !== 'Transferencia' ? '' : destinationCurrency === 'COP' ? '1' : destinationCopRate?.value ?? ''} />
+        <input type="hidden" name="destination_cop_rate_date" value={type !== 'Transferencia' ? '' : destinationCurrency === 'COP' ? occurredAt : destinationCopRate?.date ?? ''} />
+        <input type="hidden" name="destination_cop_rate_source" value={type !== 'Transferencia' ? '' : destinationCurrency === 'COP' ? 'cop' : destinationCopRate?.source ?? ''} />
 
         <div>
           <label className="block text-sm text-ledger-text">Fecha</label>
@@ -269,6 +291,11 @@ export function EditTransaccionForm({
           </label>
           <p aria-live="polite" className="mt-2 text-sm font-semibold text-ledger-green">{exchangeRate ? `Tasa efectiva: ${formatExchangeRate(exchangeRate, sourceCurrency, destinationCurrency)}` : 'Completa ambos importes para revisar la tasa.'}</p>
         </div>}
+
+        <div className="space-y-3">
+          <CopReferenceRateField currencyCode={sourceCurrency} value={sourceCopRate?.value ?? ''} rateDate={sourceCopRate?.date ?? ''} rateSource={sourceCopRate?.source ?? 'frankfurter_reference'} onChange={(value, source) => updateCopRate(sourceCurrency, value, source)} hasDailyReference={!!referenceRates[sourceCurrency]} onUseDailyReference={() => resetCopRate(sourceCurrency)} />
+          {type === 'Transferencia' && destinationCurrency !== sourceCurrency && <CopReferenceRateField currencyCode={destinationCurrency} value={destinationCopRate?.value ?? ''} rateDate={destinationCopRate?.date ?? ''} rateSource={destinationCopRate?.source ?? 'frankfurter_reference'} onChange={(value, source) => updateCopRate(destinationCurrency, value, source)} hasDailyReference={!!referenceRates[destinationCurrency]} onUseDailyReference={() => resetCopRate(destinationCurrency)} />}
+        </div>
 
         <div>
           <label className="block text-sm text-ledger-text">¿Necesario?</label>
