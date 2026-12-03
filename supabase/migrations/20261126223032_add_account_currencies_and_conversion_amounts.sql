@@ -87,6 +87,77 @@ for each row execute function public.prevent_account_currency_rewrite();
 revoke all on function public.validate_transaction_currency() from public, anon, authenticated;
 revoke all on function public.prevent_account_currency_rewrite() from public, anon, authenticated;
 
+-- Legacy category totals are COP-denominated. Location budgets retain their
+-- account currency, so an income in USD cannot be added to a COP total.
+-- Recompute both sides of an edit to cover month, status, category and location changes.
+create or replace function public.sync_budget_from_income()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  affected_rows public.transactions[] := '{}'::public.transactions[];
+  affected public.transactions;
+  account_currency text;
+begin
+  if tg_op in ('UPDATE', 'DELETE') then
+    if old.type = 'Ingreso' then
+      affected_rows := array_append(affected_rows, old);
+    end if;
+  end if;
+  if tg_op in ('INSERT', 'UPDATE') then
+    if new.type = 'Ingreso' then
+      affected_rows := array_append(affected_rows, new);
+    end if;
+  end if;
+
+  foreach affected in array affected_rows loop
+    select a.currency_code into account_currency
+    from public.accounts a
+    where a.id = affected.account_id and a.user_id = affected.user_id;
+
+    if account_currency = 'COP' and affected.category_id is not null then
+      insert into public.category_budgets (user_id, category_id, period_month, amount)
+      values (affected.user_id, affected.category_id, affected.month, coalesce((
+        select sum(t.amount)
+        from public.transactions t
+        join public.accounts a on a.id = t.account_id and a.user_id = t.user_id
+        where t.user_id = affected.user_id
+          and t.category_id = affected.category_id
+          and t.month = affected.month
+          and t.type = 'Ingreso' and t.status = 'confirmada'
+          and a.currency_code = 'COP'
+      ), 0))
+      on conflict (user_id, category_id, period_month)
+      do update set amount = excluded.amount;
+    end if;
+
+    if affected.wallet_id is not null then
+      insert into public.wallet_budgets (user_id, wallet_id, account_id, period_month, assigned_amount)
+      values (affected.user_id, affected.wallet_id, null, affected.month, coalesce((
+        select sum(t.amount) from public.transactions t
+        where t.user_id = affected.user_id and t.wallet_id = affected.wallet_id
+          and t.month = affected.month and t.type = 'Ingreso' and t.status = 'confirmada'
+      ), 0))
+      on conflict (user_id, wallet_id, period_month) where wallet_id is not null
+      do update set assigned_amount = excluded.assigned_amount;
+    elsif affected.account_id is not null then
+      insert into public.wallet_budgets (user_id, wallet_id, account_id, period_month, assigned_amount)
+      values (affected.user_id, null, affected.account_id, affected.month, coalesce((
+        select sum(t.amount) from public.transactions t
+        where t.user_id = affected.user_id and t.account_id = affected.account_id
+          and t.wallet_id is null and t.month = affected.month
+          and t.type = 'Ingreso' and t.status = 'confirmada'
+      ), 0))
+      on conflict (user_id, account_id, period_month) where account_id is not null
+      do update set assigned_amount = excluded.assigned_amount;
+    end if;
+  end loop;
+
+  return null;
+end;
+$$;
+
 -- Inbound transfer allocations use the amount actually received.
 create or replace function public.get_transaction_location_status(p_period_month date)
 returns table (

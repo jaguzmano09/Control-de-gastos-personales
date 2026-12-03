@@ -142,7 +142,7 @@ export default async function DashboardHomePage({
       href: `/transacciones?period=${selectedPeriod}`,
       label: 'Transacciones',
       value: formatCOP(summary.balance),
-      detail: 'Balance del periodo',
+      detail: 'Balance del periodo en COP',
       accent: 'border-ledger-green/40 bg-ledger-green/5 text-ledger-green',
     },
     {
@@ -262,7 +262,7 @@ export default async function DashboardHomePage({
         <div className="grid lg:grid-cols-[1.15fr_2fr]">
           <div className="relative overflow-hidden bg-gradient-to-br from-ledger-green to-[#183f2c] p-6 text-white sm:p-8">
             <div className="absolute -right-10 -top-12 h-36 w-36 rounded-full border border-white/10" aria-hidden="true" />
-            <p className="text-xs font-medium uppercase tracking-[0.16em] text-white/70">Balance del periodo</p>
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-white/70">Balance del periodo · COP</p>
             <p className="mt-4 break-words text-4xl font-semibold tracking-tight sm:text-5xl">{formatCOP(summary.balance)}</p>
             <p className="mt-2 text-sm text-white/75">Ingresos, gastos, ahorro y sobrantes incluidos.</p>
           </div>

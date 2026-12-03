@@ -5,8 +5,8 @@ export function isSupportedCurrency(code: string): boolean {
 }
 
 export function formatMoney(amount: number, code: string): string {
-  if (code === 'USDC') {
-    return `${amount.toLocaleString('es-CO', { maximumFractionDigits: 6 })} USDC`
+  if (!CURRENCIES.has(code)) {
+    return `${amount.toLocaleString('es-CO', { maximumFractionDigits: 6 })} ${code}`
   }
   return amount.toLocaleString('es-CO', {
     style: 'currency',
