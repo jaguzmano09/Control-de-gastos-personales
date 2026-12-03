@@ -1,6 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
 import {
-  createAccount,
   createWallet,
   createYieldConfig,
   deleteYieldRate,
@@ -15,6 +14,7 @@ import { currentYearMonth, yearMonthToDate } from '@/lib/date-utils'
 import { MonthSelector } from '@/components/MonthSelector'
 import { updateWalletBudgetThreshold } from '@/lib/actions/budgets'
 import { formatMoney } from '@/lib/finance/currency'
+import { AccountCreator } from './AccountCreator'
 
 const inputClass = 'input mt-1 w-full'
 
@@ -46,7 +46,7 @@ type MonthlyBudget = {
 export default async function CuentasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; success?: string; month?: string }>
+  searchParams: Promise<{ error?: string; success?: string; month?: string; created?: string }>
 }) {
   const params = await searchParams
   const yearMonth = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : currentYearMonth()
@@ -70,6 +70,7 @@ export default async function CuentasPage({
   }
   const locationStatuses = addEstimatedYieldToExpenseStatuses(locationStatusesRaw, allCurrencyYield)
   const accounts = accountsData as Account[] | null
+  const createdAccount = (accounts ?? []).find((account) => account.id === params.created)
   const wallets = walletsData as Wallet[] | null
   const yieldConfigs = yieldConfigsData as YieldConfig[] | null
   const yieldRates = yieldRatesData as YieldRate[] | null
@@ -119,10 +120,21 @@ export default async function CuentasPage({
 
       {params.error && <p role="alert" className="feedback feedback-error mt-5">{decodeURIComponent(params.error)}</p>}
       {params.success && <p role="status" className="feedback feedback-success mt-5">{decodeURIComponent(params.success)}</p>}
+      {createdAccount && <p role="status" className="feedback feedback-success mt-5">
+        Cuenta «{createdAccount.name}» creada. {createdAccount.has_wallets ? 'Crea su primer bolsillo para registrar movimientos.' : 'Ya puedes registrar su primer ingreso.'}{' '}
+        <a className="font-semibold underline underline-offset-2" href={`#cuenta-${createdAccount.id}`}>Ir a la cuenta</a>
+      </p>}
 
-      <div className="mt-7 space-y-5">
+      <div className="mt-7"><AccountCreator /></div>
+
+      {(accounts ?? []).length > 0 && <div className="mt-8 flex flex-wrap items-end justify-between gap-2">
+        <h2 className="font-serif text-2xl text-ledger-text">Tus cuentas</h2>
+        <p className="text-xs text-ledger-muted">Abre una cuenta para crear bolsillos o revisar su disponible.</p>
+      </div>}
+
+      <div className="mt-4 space-y-5">
         {(accounts ?? []).map((account) => (
-          <section key={account.id} className={`overflow-hidden rounded-2xl border border-black/10 bg-white shadow-[0_8px_24px_rgba(23,35,31,0.05)] ${!account.is_active ? 'opacity-60' : ''}`}>
+          <section id={`cuenta-${account.id}`} key={account.id} className={`scroll-mt-6 overflow-hidden rounded-2xl border border-black/10 bg-white shadow-[0_8px_24px_rgba(23,35,31,0.05)] ${!account.is_active ? 'opacity-60' : ''}`}>
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/5 bg-gradient-to-br from-white via-white to-ledger-green/5 px-5 py-5 sm:px-6">
               <div className="flex items-start gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ledger-green text-lg font-semibold text-white">
@@ -195,9 +207,9 @@ export default async function CuentasPage({
               )}
               <form action={createWallet} className="mt-5 flex flex-col gap-2 rounded-xl border border-dashed border-ledger-green/30 bg-ledger-green/[0.03] p-3 sm:flex-row">
                 <input type="hidden" name="account_id" value={account.id} />
-                <input name="name" placeholder="Nombre del nuevo bolsillo" required className={`${inputClass} !mt-0 min-w-0 flex-1`} />
+                <input name="name" placeholder="Nombre del bolsillo, ej. viaje" required className={`${inputClass} !mt-0 min-w-0 flex-1`} />
                 <button type="submit" className="btn btn-primary btn-sm shrink-0">
-                  {account.has_wallets ? 'Agregar' : 'Crear bolsillo'}
+                  Crear bolsillo
                 </button>
               </form>
             </div>
@@ -214,32 +226,6 @@ export default async function CuentasPage({
         ))}
       </div>
 
-      <section className="mt-7 rounded-2xl border border-black/10 bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-ledger-green/10 text-xl text-ledger-green">+</div>
-          <div>
-            <h2 className="text-base font-semibold text-ledger-text">Agregar una cuenta</h2>
-            <p className="mt-1 text-xs leading-5 text-ledger-muted">Crea una nueva cuenta y define desde el inicio si manejará bolsillos.</p>
-          </div>
-        </div>
-        <form action={createAccount} className="mt-5 grid gap-4 sm:grid-cols-[1fr_7rem_auto_auto] sm:items-end">
-          <label className="text-xs font-medium text-ledger-muted">
-            Nombre de la cuenta
-            <input name="name" required className={inputClass} placeholder="Ej. Banco principal" />
-          </label>
-          <label className="text-xs font-medium text-ledger-muted">
-            Moneda
-            <input name="currency_code" list="account-currencies" defaultValue="COP" required maxLength={5} pattern="[A-Za-z]{3,5}" autoCapitalize="characters" className={inputClass} aria-describedby="account-currency-help" />
-            <datalist id="account-currencies"><option value="COP" /><option value="USD" /><option value="EUR" /><option value="USDC" /></datalist>
-          </label>
-          <label className="flex min-h-10 items-center gap-2 rounded-lg border border-black/10 px-3 text-xs text-ledger-muted">
-            <input type="checkbox" name="has_wallets" value="true" />
-            Crear con bolsillos
-          </label>
-          <button type="submit" className="btn btn-primary">Crear cuenta</button>
-        </form>
-        <p id="account-currency-help" className="mt-3 text-xs text-ledger-muted">Usa el código de la moneda real de la cuenta. Los bolsillos conservan esa misma moneda; el saldo de Airtm P2P puede registrarse como USDC.</p>
-      </section>
     </div>
   )
 }

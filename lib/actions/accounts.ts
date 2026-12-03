@@ -13,13 +13,17 @@ export async function createAccount(formData: FormData) {
   const name = (formData.get('name') as string)?.trim()
   const has_wallets = formData.get('has_wallets') === 'true'
   const currency_code = String(formData.get('currency_code') ?? 'COP').trim().toUpperCase()
-  if (!name) throw new Error('El nombre de la cuenta es obligatorio')
+  if (!name || name.length > 80) redirect('/cuentas?error=' + encodeURIComponent('Escribe un nombre de hasta 80 caracteres para la cuenta.'))
   if (!isSupportedCurrency(currency_code)) redirect('/cuentas?error=' + encodeURIComponent('Selecciona una moneda válida para la cuenta.'))
 
-  const { error } = await supabase.from('accounts').insert({ user_id: user.id, name, category_id: null, has_wallets, currency_code })
-  if (error) throw error
+  const { data: account, error } = await supabase.from('accounts')
+    .insert({ user_id: user.id, name, category_id: null, has_wallets, currency_code })
+    .select('id')
+    .single()
+  if (error || !account) redirect('/cuentas?error=' + encodeURIComponent('No pudimos crear la cuenta. Revisa el nombre y vuelve a intentarlo.'))
 
   revalidatePath('/cuentas')
+  redirect(`/cuentas?created=${account.id}`)
 }
 
 export async function toggleAccountActive(formData: FormData) {
@@ -43,7 +47,7 @@ export async function createWallet(formData: FormData) {
   const { error } = await supabase.from('wallets').insert({ user_id: user.id, account_id, name, category_id: null })
   if (error) throw error
 
-  // Mantiene consistente el flag informativo has_wallets de la cuenta padre.
+  // Keep the parent account's pocket flag consistent with its locations.
   const { error: accountError } = await supabase
     .from('accounts')
     .update({ has_wallets: true, category_id: null })
