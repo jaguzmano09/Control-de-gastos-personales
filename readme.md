@@ -52,7 +52,7 @@ The public sitemap lists indexable informational pages; the private support page
 
 ### Dashboard expense charts
 
-The dashboard pairs a daily expense bar chart with a category donut chart for confirmed COP expenses in the selected month. Days without expenses are omitted, uncategorized expenses remain visible, and the donut lists category amounts and shares alongside the chart. Both charts include an expandable text equivalent and do not change balances or budget calculations. Its visual language uses a restrained coffee-origin label motif while retaining the period balance, income/expense/surplus/savings summary, budgets, pockets, and account-status views. Account cards and alerts use the period summary balance, including net savings, transfers, and estimated yield; pocket budget availability also includes net savings.
+The dashboard pairs a daily expense bar chart with a category donut chart for confirmed COP expenses in the selected month. Days without expenses are omitted, uncategorized expenses remain visible, and the donut lists category amounts and shares alongside the chart. Both charts include an expandable text equivalent and do not change balances or budget calculations. Its coffee-origin label motif extends to the period summary, shortcuts, charts, budgets, pockets, and account-status views without changing their financial calculations. Account cards and alerts use the period summary balance, including net savings, transfers, and estimated yield; pocket budget availability also includes net savings.
 
 ### 💳 Account & Wallet Management
 

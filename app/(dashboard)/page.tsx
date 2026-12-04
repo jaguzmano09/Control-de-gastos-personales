@@ -182,16 +182,16 @@ export default async function DashboardHomePage({
         </form>
       </header>
 
-      <section aria-label="Balance y movimientos del periodo" className="origin-dashboard__summary-primary overflow-hidden rounded-[1.75rem] bg-ledger-green text-white shadow-[0_16px_38px_rgba(20,37,29,0.12)]">
+      <section aria-label="Balance y movimientos del periodo" className="origin-dashboard__overview overflow-hidden">
         <div className="grid lg:grid-cols-[minmax(17rem,1.1fr)_1.9fr]">
-          <div className="flex flex-col justify-between p-6 sm:p-8">
+          <div className="origin-dashboard__summary-primary flex flex-col justify-between p-6 text-white sm:p-8">
             <div>
               <p className="text-sm font-medium text-white/80">Balance del periodo · COP</p>
               <p className="mt-3 break-words text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{formatCOP(summary.balance)}</p>
             </div>
             <p className="mt-5 max-w-sm text-sm leading-6 text-white/80">Resultado de ingresos, gastos, ahorro y saldos anteriores en {formatYearMonth(selectedPeriod)}.</p>
           </div>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-white/20 p-6 sm:grid-cols-4 sm:p-8 lg:border-l lg:border-t-0">
+          <dl className="origin-dashboard__overview-stats grid grid-cols-2 gap-x-6 gap-y-5 p-6 sm:grid-cols-4 sm:p-8">
             <SummaryStat label="Ingresos" value={summary.totals.ingreso} />
             <SummaryStat label="Saldo anterior" value={summary.rolloverTotal} />
             <SummaryStat label="Gastos" value={summary.totals.gasto} />
@@ -200,7 +200,7 @@ export default async function DashboardHomePage({
         </div>
       </section>
 
-      <nav aria-label="Accesos principales" className="flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-ledger-line py-3">
+      <nav aria-label="Accesos principales" className="origin-dashboard__actions grid grid-cols-2 gap-2 sm:grid-cols-4">
         {quickActions.map((action) => (
           <a key={action.href} href={action.href} className="min-h-10 content-center text-sm font-medium text-ledger-text underline decoration-ledger-green/35 underline-offset-4 transition-colors hover:text-ledger-green focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ledger-green motion-reduce:transition-none">
             {action.label}
@@ -218,13 +218,13 @@ export default async function DashboardHomePage({
             Ver movimientos
           </Link>
         </div>
-        <div className="mt-5 grid gap-7 border-y border-ledger-line py-5 lg:grid-cols-[1.35fr_1fr] lg:gap-0">
+        <div className="origin-dashboard__chart-grid mt-5 grid gap-4 lg:grid-cols-[1.35fr_1fr]">
           <ChartCard title="Ritmo diario" description="Gastos registrados por día." data={dailyExpenses} />
           <ChartCard title="Reparto por categoría" description="Participación de cada categoría en el gasto." data={categoryExpenses} variant="donut" />
         </div>
       </section>
 
-      <details open className="overflow-hidden border-y border-ledger-line">
+      <details open className="origin-dashboard__ledger overflow-hidden">
         <summary className="cursor-pointer list-none py-5 [&::-webkit-details-marker]:hidden sm:py-6">
           <div className="flex items-start gap-3">
             <span className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ledger-green/10 text-ledger-green" aria-hidden="true">
@@ -293,7 +293,7 @@ export default async function DashboardHomePage({
         </div>
       </details>
 
-      <section className="space-y-8 border-t border-ledger-line pt-6">
+      <section className="origin-dashboard__destinations space-y-8">
         <div>
           <h2 className="font-serif text-2xl text-ledger-text sm:text-3xl">Bolsillos y cuentas</h2>
           <p className="mt-2 text-sm text-ledger-muted">El saldo muestra el dinero registrado; el disponible refleja el presupuesto del periodo.</p>
@@ -525,8 +525,8 @@ export default async function DashboardHomePage({
 function SummaryStat({ label, value }: { label: string; value: number }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs leading-5 text-white/75">{label}</dt>
-      <dd className="mt-1 break-words text-base font-semibold tabular-nums tracking-tight text-white sm:text-lg">{formatCOP(value)}</dd>
+      <dt className="text-xs leading-5 text-ledger-muted">{label}</dt>
+      <dd className="mt-1 break-words text-base font-semibold tabular-nums tracking-tight text-ledger-text sm:text-lg">{formatCOP(value)}</dd>
     </div>
   )
 }
