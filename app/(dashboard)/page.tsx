@@ -146,17 +146,25 @@ export default async function DashboardHomePage({
     })[0]
   const quickActions = [
     { href: `/transacciones?period=${selectedPeriod}`, label: 'Movimientos' },
-    { href: '/presupuestos/categorias', label: `Presupuestos · ${budgetedDestinations}` },
+    { href: `/presupuestos/categorias?month=${selectedPeriod}`, label: `Presupuestos · ${budgetedDestinations}` },
     { href: '/transacciones/ocr', label: 'Registrar factura' },
     { href: '/correo', label: pendingCount > 0 ? `Correo · ${pendingCount} por revisar` : 'Correo bancario' },
   ]
 
   return (
-    <div className="space-y-10 pb-8">
-      <header className="flex flex-wrap items-end justify-between gap-5">
+    <div className="origin-dashboard space-y-10 pb-8">
+      <header className="origin-dashboard__header flex flex-wrap items-end justify-between gap-5">
         <div>
           <h1 className="font-serif text-3xl leading-tight tracking-tight text-ledger-text sm:text-4xl">Tu dinero, en contexto</h1>
           <p className="mt-2 text-sm text-ledger-muted">{formatYearMonth(selectedPeriod)} · un panorama de tus movimientos y destinos.</p>
+          <div className="origin-dashboard__seal mt-4">
+            <svg viewBox="0 0 36 36" className="h-9 w-9 shrink-0" fill="none" aria-hidden="true">
+              <path d="M7 4.75h15.5L29 11.25v20H7z" stroke="currentColor" strokeWidth="1.35" />
+              <path d="M22.5 5v6.5H29M12 17h12M12 21.5h8" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+              <circle cx="12" cy="27" r="1.5" fill="currentColor" />
+            </svg>
+            <span><strong>PlaENC</strong><small>COP · {selectedPeriod}</small></span>
+          </div>
           {pendingCount > 0 && (
             <Link href="/revision" className="mt-4 inline-flex items-center gap-2 border-b border-amber-700 pb-1 text-sm font-semibold text-amber-800 hover:text-amber-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
               <span className="h-2 w-2 rounded-full bg-amber-600" aria-hidden="true" />
@@ -174,7 +182,7 @@ export default async function DashboardHomePage({
         </form>
       </header>
 
-      <section aria-label="Balance y movimientos del periodo" className="overflow-hidden rounded-[1.75rem] bg-ledger-green text-white shadow-[0_16px_38px_rgba(20,37,29,0.12)]">
+      <section aria-label="Balance y movimientos del periodo" className="origin-dashboard__summary-primary overflow-hidden rounded-[1.75rem] bg-ledger-green text-white shadow-[0_16px_38px_rgba(20,37,29,0.12)]">
         <div className="grid lg:grid-cols-[minmax(17rem,1.1fr)_1.9fr]">
           <div className="flex flex-col justify-between p-6 sm:p-8">
             <div>
@@ -200,7 +208,7 @@ export default async function DashboardHomePage({
         ))}
       </nav>
 
-      <section aria-labelledby="expense-charts-title">
+      <section aria-labelledby="expense-charts-title" className="origin-dashboard__charts">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="expense-charts-title" className="font-serif text-2xl text-ledger-text">Así se movieron tus gastos</h2>
@@ -461,7 +469,7 @@ export default async function DashboardHomePage({
               <h3 className="text-sm font-semibold text-ledger-text">Cuentas multimoneda</h3>
               <p className="mt-1 text-xs text-ledger-muted">Disponible del periodo seleccionado; equivalente COP según una referencia diaria estimada.</p>
             </div>
-            <Link href="/cuentas" className="text-xs font-medium text-ledger-green underline underline-offset-2">Administrar cuentas</Link>
+            <Link href={`/cuentas?month=${selectedPeriod}`} className="text-xs font-medium text-ledger-green underline underline-offset-2">Administrar cuentas</Link>
           </div>
           <div className="mt-4 divide-y divide-ledger-line border-y border-ledger-line">
             {foreignAccounts.map((account) => {
