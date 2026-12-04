@@ -90,6 +90,12 @@ The owner selected connected allocations (Concept B) for refinement and authoriz
 
 The selected logo direction and its working palette, typography, voice, and rollout gates are consolidated in [`docs/brand/plaenc/README.md`](../brand/plaenc/README.md). The visual concepts are drafts, not an approved design system.
 
+## Coffee-growing cultural direction — owner update, 2026-12-04
+
+The owner confirmed a representative Colombian coffee-growing identity, expressive on the homepage and subtle and functional in the dashboard. The owner explicitly prefers a broader cultural expression rather than a primarily personal story. This adds a cultural layer to the current PlaENC/connected-allocations direction; it does not change the personal-finance audience or approve final visual assets.
+
+The proposed translation, surface boundaries, execution sequence, and acceptance gates are maintained in the [identity document](../brand/plaenc/README.md#coffee-growing-identity-direction--2026-12-04). Exact colors, fonts, motifs, and reference screens remain to be reviewed. Historical research below is not new usability evidence.
+
 ## Current identity audit
 
 The current in-app name (“Control de gastos”) is descriptive but generic, and the wallet glyph is a familiar category symbol rather than a distinctive mark. Existing forest-green/ivory colors and serif display typography may provide useful warmth and continuity, but should be evaluated against the chosen concept rather than treated as commitments. Source inspection also found duplicated/conflicting palette definitions between global CSS and Tailwind, plus inconsistent product labels and theme colors in app/PWA metadata. Consolidate these inconsistencies during the approved identity migration.

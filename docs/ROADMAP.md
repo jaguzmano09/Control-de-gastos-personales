@@ -165,6 +165,8 @@ Primary findings: F08, F09, F10. Supporting work: F07.
 
 ## P4. Define identity and the design system
 
+Progress update — 2026-12-04: the owner confirmed representative Colombian coffee-growing identity, expressive on the homepage and subtle/functional in the dashboard, rather than a primarily personal narrative. The [identity document](brand/plaenc/README.md#coffee-growing-identity-direction--2026-12-04) records the direction, proposed translation, and local sequence: direction → financial clarity → information structure → reference validation → system/implementation → verification. This advances direction documentation for P4.1/P4.3/P4.7/P4.8 without completing those tasks. No new UI, financial behavior, or accessibility verification is claimed by this update.
+
 Objective: establish a recognizable, consistent product whose promises match implemented behavior.
 
 ### Tasks

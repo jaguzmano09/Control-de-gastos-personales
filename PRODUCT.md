@@ -39,6 +39,9 @@ The owner selected **PlaENC** (from “Plata en Contexto”) as the working name
 
 ## Brand Commitments
 
+- Owner-confirmed on 2026-12-04: integrate a representative Colombian coffee-growing cultural identity, not primarily a personal or family narrative. Express it more strongly on the homepage and subtly in the functional dashboard. This does not narrow the audience to coffee growers.
+- Keep financial terminology literal and task screens readable; cultural motifs must not obscure figures or imply financial outcomes. Exact palette, fonts, imagery, and reference screens remain proposals pending review. See [the identity direction and execution gates](docs/brand/plaenc/README.md#coffee-growing-identity-direction--2026-12-04).
+
 - Use PlaENC as the owner-selected working name; complete pronunciation and name-clearance checks before public rollout.
 - Refine the owner-selected connected-allocations logo direction (Concept B); do not treat the current SVG as a final mark.
 - Create the final logo from scratch after review of the exploratory logo concepts.

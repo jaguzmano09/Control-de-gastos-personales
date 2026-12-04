@@ -16,6 +16,43 @@ The owner selected **connected allocations**: three paths converging on a shared
 
 The [identity preview](./identity-preview.html) shows the lockup, icon scale, provisional colors, and product voice in one place. The icon also has [one-color](./mark-b-monochrome.svg) and [reverse](./mark-b-reverse.svg) drafts.
 
+## Coffee-growing identity direction — 2026-12-04
+
+Status: Cultural direction confirmed by the owner; visual execution is proposed, not implemented or validated by this update.
+
+The owner selected a Colombian coffee-growing origin and territory direction: expressive on the public homepage, subtle and functional in the dashboard. The owner clarified that the identity should be representative rather than primarily personal. Family origins motivated the exploration, but the product must not become a family biography or assume permission to publish personal stories.
+
+Preserve PlaENC and the connected-allocations mark as the current starting point. This direction does not approve a replacement logo, a final palette, a specific regional identity, or public brand clearance. The audience remains people organizing personal finances, not exclusively coffee growers or coffee businesses.
+
+### Proposed creative translation
+
+- Express cultivation, care, continuity, and territory through composition and restrained details, without suggesting investment growth or guaranteed financial results.
+- Explore paper-toned surfaces, deep foliage greens, and limited earth accents. Keep status colors semantically distinct; do not use decorative clay tones for warnings by default.
+- Use characterful headings selectively and highly legible UI text with tabular monetary figures. Validate fonts before selecting them; use free resources only.
+- Explore contour or connected-path motifs on public surfaces as a bridge to the existing mark. Do not place textures, scenery, or illustrations behind financial data.
+- Avoid ubiquitous cups, beans, sacks, regional caricatures, or borrowed certification marks. Do not imply that one unconfirmed region represents all Colombian coffee culture.
+- Keep financial labels literal: cuentas, bolsillos, ingresos, gastos, transferencias, and presupuesto. Do not rename balances as harvests or savings as seeds.
+
+### Surface rules
+
+- Public homepage: allow stronger visual storytelling, original or properly licensed imagery, and a clear product demonstration using synthetic data. Finance remains the immediate proposition, not coffee sales.
+- Dashboard: prioritize period, the primary recording action, well-defined financial figures, and items needing attention. Cultural expression belongs in subtle typography, color, and details, not extra decorative panels.
+- Recording and review: minimize distraction, preserve validation and financial terminology, and make the effect of confirmation clear.
+- Empty, loading, and error states: distinguish each state. Never substitute zero for failed financial data or imply successful recording before confirmation.
+
+### Execution sequence and acceptance gates
+
+This local design sequence refines P4/P5; it does not replace the wider roadmap or waive P2/privacy release gates.
+
+1. **Direction (current):** record the approved cultural scope, proposed visual translation, and remaining decisions in existing documents.
+2. **Financial clarity:** trace the dashboard's period result, balances, budget availability, estimates, and currency scopes before changing labels. Preserve confirmed-only calculations and existing records.
+3. **Information structure:** specify one primary recording action, contextual review/alerts, useful budget/account summaries, and charts that adapt to sparse data. Preserve existing capabilities.
+4. **Reference validation:** review a dashboard and recording-form concept at mobile and desktop sizes with synthetic data. Confirm cultural fit, scanability, readable monetary figures, and an unmistakably financial purpose before broad visual rollout.
+5. **System and implementation:** consolidate tokens, typography, spacing, disclosure indicators, and state patterns; implement in scoped increments and update the corresponding documentation.
+6. **Verification:** check keyboard operation, contrast, 200% zoom, narrow screens, long names/amounts, empty/error states, and representative financial scenarios. Run the project's required code validation when source changes occur.
+
+Direction approval is not approval of every visual proposal. Remaining decisions: exact palette, served fonts, motif treatment, image rights/provenance if imagery is used, and reference-screen review. No public promises or user-research results are established here.
+
 ## Working system
 
 | Role | Draft color | Use |

@@ -30,6 +30,12 @@ Source: owner feedback, roadmap v2, and repository assessment. This brief does n
 | D20 | Explore a read-only conversational financial assistant as a product opportunity. It is not approved for implementation or external-model processing; privacy, evidence, and free-resource constraints apply. | Owner proposal and current free-only/privacy requirements |
 | D21 | Allow personal accounts in currencies other than COP, independent of provider. A cross-currency transfer must show the relationship between the debited and received amounts so a P2P exchange can be checked. | Owner's Airtm example and explicit clarification that the feature must support any account in another currency |
 
+### Identity direction update — 2026-12-04
+
+Owner-confirmed: integrate a representative Colombian coffee-growing cultural identity rather than a primarily personal/family story, with stronger expression on the public homepage and subtle, functional expression in the dashboard. The personal-finance audience and core recording task remain unchanged. PlaENC and connected allocations remain the current starting point; final visual choices and public clearance are not approved by this decision. See the [identity execution direction](../brand/plaenc/README.md#coffee-growing-identity-direction--2026-12-04).
+
+This update supplements the historical P0 identity entries below; it does not mark P0 or P4 complete.
+
 ## Product definition
 
 For people in Colombia whose movements are scattered across accounts, wallets, cash, and manual records, the platform provides one private place to record, organize, find, and correct their personal movements.
