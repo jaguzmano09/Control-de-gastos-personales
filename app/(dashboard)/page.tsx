@@ -173,84 +173,53 @@ export default async function DashboardHomePage({
 
   return (
     <div className="space-y-8">
-      <header className="relative overflow-hidden rounded-[2rem] border border-ledger-green/20 bg-white shadow-[0_20px_50px_rgba(20,37,29,0.10)]">
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#163c2a] via-ledger-green to-[#4a9568] px-5 py-7 text-white sm:px-8 sm:py-10">
-        <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-white/10 bg-white/[0.03]" />
-        <div className="pointer-events-none absolute -bottom-36 right-24 h-64 w-64 rounded-full border border-white/10" />
-        <div className="flex flex-wrap items-start justify-between gap-5">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/70">Panel financiero</p>
-            <h1 className="mt-3 max-w-xl font-serif text-4xl leading-none tracking-tight text-white sm:text-5xl">Tu dinero,<br /><span className="text-white/75">bajo control.</span></h1>
-            <p className="mt-1 text-sm text-white/75">
-              {formatYearMonth(monthStart.slice(0, 7))}
-            </p>
-          </div>
+      <header className="flex flex-wrap items-end justify-between gap-5 border-b border-ledger-line pb-5">
+        <div>
+          <h1 className="font-serif text-3xl tracking-tight text-ledger-text sm:text-4xl">Tu dinero, en contexto</h1>
+          <p className="mt-2 text-sm text-ledger-muted">{formatYearMonth(selectedPeriod)} · movimientos y destinos en un mismo lugar.</p>
           {pendingCount > 0 && (
-            <a href="/revision" className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-2 text-sm font-medium text-white transition hover:bg-white/25">
-              <span className="h-2 w-2 rounded-full bg-amber-300" aria-hidden="true" />
-              {pendingCount} por revisar
-            </a>
+            <Link href="/revision" className="mt-3 inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
+              <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+              {pendingCount} {pendingCount === 1 ? 'movimiento por revisar' : 'movimientos por revisar'}
+            </Link>
           )}
         </div>
-        </div>
-        <div className="flex flex-wrap items-end justify-between gap-4 bg-white px-5 py-4 sm:px-8">
-          <div>
-            <p className="text-sm font-medium text-ledger-text">Resumen del periodo</p>
-            <p className="mt-0.5 text-xs text-ledger-muted">Consulta el movimiento y el estado de tus finanzas.</p>
+        <form method="get" className="flex flex-wrap items-end gap-2">
+          <div className="min-w-40">
+            <label htmlFor="dashboard-period" className="block text-xs font-medium text-ledger-muted">Periodo</label>
+            <input id="dashboard-period" type="month" name="period" defaultValue={selectedPeriod} className={`${inputClass} mt-1 w-full`} />
           </div>
-          <form method="get" className="flex flex-wrap items-end gap-2">
-            <div className="min-w-40">
-              <label className="block text-xs text-ledger-muted">Cambiar periodo</label>
-              <input type="month" name="period" defaultValue={selectedPeriod} className={`${inputClass} mt-1 w-full`} />
-            </div>
-            <button type="submit" className="btn btn-primary">Filtrar</button>
-            <Link href="/" className="btn btn-secondary">Actual</Link>
-          </form>
-        </div>
+          <button type="submit" className="btn btn-primary">Aplicar</button>
+          <Link href="/" className="btn btn-secondary">Mes actual</Link>
+        </form>
       </header>
 
-      <section>
-        <div className="mb-4 flex items-end justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ledger-green">Atajos</p>
-            <h2 className="mt-1 font-serif text-2xl text-ledger-text">Accesos rápidos</h2>
-            <p className="mt-1 text-sm text-ledger-muted">Las acciones más útiles para continuar tu gestión.</p>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {quickActions.map((action) => (
-            <a
-              key={action.href}
-              href={action.href}
-              className="group surface-card p-5 focus:outline-none focus:ring-2 focus:ring-ledger-green/30"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-ledger-text">{action.label}</p>
-                  <p className="mt-1 text-xs text-ledger-muted">{action.detail}</p>
-                </div>
-                <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${action.accent}`}>
-                  {action.value}
-                </span>
-              </div>
-              <div className="mt-5 flex items-center justify-between border-t border-black/5 pt-3 text-xs text-ledger-muted">
-                <span>Ir a sección</span>
-                <span className="transition group-hover:translate-x-1 group-hover:text-ledger-green" aria-hidden="true">→</span>
-              </div>
-            </a>
-          ))}
-        </div>
-      </section>
+      <nav aria-label="Accesos principales" className="flex flex-wrap gap-2">
+        {quickActions.map((action) => (
+          <a
+            key={action.href}
+            href={action.href}
+            className="group flex min-h-14 min-w-[10rem] flex-1 items-center justify-between gap-3 rounded-xl border border-ledger-line bg-white px-4 py-3 transition-colors hover:border-ledger-green/40 hover:bg-ledger-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ledger-green motion-reduce:transition-none"
+          >
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-ledger-text">{action.label}</span>
+              <span className="mt-0.5 block truncate text-xs text-ledger-muted">{action.detail}</span>
+            </span>
+            <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium ${action.accent}`}>
+              {action.value}
+            </span>
+          </a>
+        ))}
+      </nav>
 
-      <section className="overflow-hidden rounded-[2rem] border border-black/[0.07] bg-white shadow-[0_18px_45px_rgba(20,37,29,0.08)]">
-        <div className="grid lg:grid-cols-[1.15fr_2fr]">
-          <div className="relative overflow-hidden bg-gradient-to-br from-ledger-green to-[#183f2c] p-6 text-white sm:p-8">
-            <div className="absolute -right-10 -top-12 h-36 w-36 rounded-full border border-white/10" aria-hidden="true" />
-            <p className="text-xs font-medium uppercase tracking-[0.16em] text-white/70">Balance del periodo · COP</p>
-            <p className="mt-4 break-words text-4xl font-semibold tracking-tight sm:text-5xl">{formatCOP(summary.balance)}</p>
-            <p className="mt-2 text-sm text-white/75">Ingresos, gastos, ahorro y sobrantes incluidos.</p>
+      <section aria-label="Balance y movimientos del periodo" className="overflow-hidden rounded-2xl border border-ledger-green/20 bg-white">
+        <div className="grid lg:grid-cols-[minmax(17rem,0.9fr)_2fr]">
+          <div className="bg-ledger-green p-6 text-white sm:p-8">
+            <p className="text-sm font-medium text-white/85">Balance del periodo en COP</p>
+            <p className="mt-4 break-words text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{formatCOP(summary.balance)}</p>
+            <p className="mt-3 max-w-sm text-sm leading-6 text-white/85">Ingresos, gastos, ahorro y sobrantes incluidos en {formatYearMonth(selectedPeriod)}.</p>
           </div>
-          <div className="grid grid-cols-2 gap-px bg-black/5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-px bg-ledger-line sm:grid-cols-4">
             <SummaryStat label="Ingresos" value={summary.totals.ingreso} />
             <SummaryStat label="Sobrantes anteriores" value={summary.rolloverTotal} />
             <SummaryStat label="Gastos" value={summary.totals.gasto} />
@@ -260,11 +229,18 @@ export default async function DashboardHomePage({
       </section>
 
       <section aria-labelledby="expense-charts-title">
-        <h2 id="expense-charts-title" className="font-serif text-2xl text-ledger-text">Tus gastos en perspectiva</h2>
-        <p className="mt-1 text-sm text-ledger-muted">Movimientos confirmados en COP del periodo seleccionado.</p>
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <ChartCard title="Gastos por día" description="Días con gastos registrados." data={dailyExpenses} />
-          <ChartCard title="Gastos por categoría" description="Distribución de los gastos registrados." data={categoryExpenses} />
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="expense-charts-title" className="font-serif text-2xl text-ledger-text">Así se movieron tus gastos</h2>
+            <p className="mt-1 text-sm text-ledger-muted">Solo movimientos confirmados en COP durante {formatYearMonth(selectedPeriod)}.</p>
+          </div>
+          <Link href={`/transacciones?period=${selectedPeriod}`} className="text-sm font-medium text-ledger-green underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ledger-green">
+            Ver movimientos
+          </Link>
+        </div>
+        <div className="mt-4 grid gap-4 lg:grid-cols-12">
+          <ChartCard title="Ritmo diario" description="Compara cuánto salió en cada día con gastos registrados." data={dailyExpenses} />
+          <ChartCard title="Reparto por categoría" description="Qué parte del gasto corresponde a cada categoría." data={categoryExpenses} variant="donut" />
         </div>
       </section>
 
