@@ -1,1 +1,9 @@
-export function StatCard({ label, value }: { label: string; value: string }) { return <article className="panel p-5"><p className="text-sm text-ledger-muted">{label}</p><p className="metric-value mt-5 tabular-nums">{value}</p></article>; }
+export function StatCard({ label, value, variant = 'neutral' }: { label: string; value: string; variant?: 'positive' | 'negative' | 'neutral' }) {
+  const variantClass = variant === 'positive' ? 'border-ledger-green' : variant === 'negative' ? 'border-red-500' : 'border-black/20'
+  return (
+    <article className={`panel p-8 rounded-xl hover:shadow-lg hover:border-ledger-green/30 transition-all duration-200 ${variantClass}`}>
+      <p className="text-base font-medium text-ledger-muted">{label}</p>
+      <p className="text-2xl font-semibold text-ledger-text mt-3">{value}</p>
+    </article>
+  );
+}

@@ -3,6 +3,8 @@ import { getMonthSummary, getPendingReviewCount } from '@/lib/data/dashboard'
 import { currentYearMonth, formatYearMonth, todayInBogota } from '@/lib/date-utils'
 import { getCategoryLocationBudgets } from '@/lib/data/category-location-budgets'
 import { formatMoney } from '@/lib/finance/currency'
+import { calculateAvailableBalance } from '@/lib/finance/available'
+import { getDashboardAccountAmounts } from '@/lib/finance/dashboard-account'
 import { getDailyCopReferenceRates } from '@/lib/finance/exchange-rates'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
@@ -36,7 +38,6 @@ export default async function DashboardHomePage({
   const selectedPeriod = monthStart.slice(0, 7)
   const summaryPromise = getMonthSummary(supabase, monthStart)
   const categoryLocationBudgetsPromise = getCategoryLocationBudgets(supabase, monthStart, summaryPromise)
-
   const [
     { data: categoriesData },
     { data: walletsData },
@@ -123,12 +124,7 @@ export default async function DashboardHomePage({
     })[0]
   const accountHighlights = accountsWithMovement.map((account) => {
     const accountSummary = summary.accountById.get(account.id)
-    const income = accountSummary?.ingreso ?? 0
-    const rollover = accountSummary?.rollover ?? 0
-    const outflow = accountSummary?.outflow ?? 0
-    const yieldAmount = accountSummary?.yield ?? 0
-    const available = income + rollover + (accountSummary?.transferIn ?? 0) + yieldAmount
-    const balance = available - outflow - (accountSummary?.transferOut ?? 0)
+    const { balance, beforeOutflow: available } = getDashboardAccountAmounts(accountSummary)
     return {
       name: account.name,
       balance,
@@ -410,7 +406,13 @@ export default async function DashboardHomePage({
             const spent = summary.gastoByWallet.get(wallet.id) ?? 0
             const total = Number(budget?.total_budget ?? 0)
             const yieldAmount = summary.yieldByWallet.get(wallet.id) ?? 0
-            const available = total - spent + (summary.transferByWallet.get(wallet.id) ?? 0) + yieldAmount
+            const available = calculateAvailableBalance({
+              funded: total,
+              spent,
+              savingsNet: summary.savingsByWallet.get(wallet.id) ?? 0,
+              transferIn: summary.transferByWallet.get(wallet.id) ?? 0,
+              yieldAmount,
+            })
             return (
               <BudgetCard
                 key={wallet.id}
@@ -424,6 +426,7 @@ export default async function DashboardHomePage({
                 <BudgetMetric label="Asignado" value={Number(budget?.assigned_amount ?? 0)} />
                 <BudgetMetric label="Sobrante" value={Number(budget?.rollover_amount ?? 0)} />
                 <BudgetMetric label="Saldo" value={available} positive />
+                <BudgetMetric label="Ahorro neto" value={summary.savingsByWallet.get(wallet.id) ?? 0} />
                 <BudgetMetric label="Rendimientos" value={yieldAmount} positive />
               </BudgetCard>
             )
@@ -464,12 +467,9 @@ export default async function DashboardHomePage({
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {accountsWithMovement.map((account) => {
             const accountSummary = summary.accountById.get(account.id)
-            const income = accountSummary?.ingreso ?? 0
             const rollover = accountSummary?.rollover ?? 0
-            const outflow = accountSummary?.outflow ?? 0
             const yieldAmount = accountSummary?.yield ?? 0
-            const balance = (accountSummary?.ingreso ?? 0) + rollover + yieldAmount - outflow
-            const availableBeforeOutflow = income + rollover + yieldAmount
+            const { balance, outflow, beforeOutflow: availableBeforeOutflow } = getDashboardAccountAmounts(accountSummary)
             const outflowPercent = availableBeforeOutflow > 0
               ? Math.min((outflow / availableBeforeOutflow) * 100, 100)
               : 0
@@ -510,7 +510,7 @@ export default async function DashboardHomePage({
                 </div>
                 <div className="p-5">
                   <div className="grid grid-cols-2 gap-3">
-                    <AccountMetric label="Entradas" value={availableBeforeOutflow} tone="green" />
+                    <AccountMetric label="Antes de gastos" value={availableBeforeOutflow} tone="green" />
                     <AccountMetric label="Salidas" value={outflow} tone="red" />
                   </div>
                   <div className="mt-4">
@@ -519,10 +519,7 @@ export default async function DashboardHomePage({
                       <span>{outflowPercent.toFixed(0)}%</span>
                     </div>
                     <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-black/5">
-                      <div
-                        className={`h-full rounded-full ${balance < 0 ? 'bg-red-600' : 'bg-ledger-green'}`}
-                        style={{ width: `${outflowPercent}%` }}
-                      />
+                      <div className={`h-full rounded-full ${balance < 0 ? 'bg-red-600' : 'bg-ledger-green'}`} style={{ width: `${outflowPercent}%` }} />
                     </div>
                   </div>
                   <div className="mt-4 flex items-center justify-between border-t border-black/5 pt-3 text-xs">
@@ -555,12 +552,13 @@ export default async function DashboardHomePage({
                               label={wallet.name}
                               spent={spent}
                               total={total}
-                              available={total - spent + (summary.transferByWallet.get(wallet.id) ?? 0) + yieldAmount}
+                              available={calculateAvailableBalance({ funded: total, spent, savingsNet: summary.savingsByWallet.get(wallet.id) ?? 0, transferIn: summary.transferByWallet.get(wallet.id) ?? 0, yieldAmount })}
                               alertThreshold={budget?.alert_threshold_percent ? Number(budget.alert_threshold_percent) : undefined}
                             >
                               <BudgetMetric label="Asignado" value={Number(budget?.assigned_amount ?? 0)} />
                               <BudgetMetric label="Sobrante" value={Number(budget?.rollover_amount ?? 0)} />
-                              <BudgetMetric label="Disponible" value={total - spent + (summary.transferByWallet.get(wallet.id) ?? 0) + yieldAmount} positive />
+                              <BudgetMetric label="Disponible" value={calculateAvailableBalance({ funded: total, spent, savingsNet: summary.savingsByWallet.get(wallet.id) ?? 0, transferIn: summary.transferByWallet.get(wallet.id) ?? 0, yieldAmount })} positive />
+                              <BudgetMetric label="Ahorro neto" value={summary.savingsByWallet.get(wallet.id) ?? 0} />
                               <BudgetMetric label="Rendimientos" value={yieldAmount} positive />
                             </BudgetCard>
                           )
@@ -653,11 +651,11 @@ function AccountMetric({ label, value, tone }: { label: string; value: number; t
 }
 
 function BudgetCard({ label, sublabel, spent, total, available, alertThreshold, children }: {
-  label: string; sublabel?: string; spent: number; total: number; available?: number; alertThreshold?: number; children?: ReactNode
+  label: string; sublabel?: string; spent: number; total: number; available: number; alertThreshold?: number; children?: ReactNode
 }) {
   const percent = total > 0 ? Math.min((spent / total) * 100, 100) : 0
   const isOverThreshold = alertThreshold !== undefined && total > 0 && (spent / total) * 100 >= alertThreshold
-  const remaining = available ?? total - spent
+  const remaining = available
   const isOverBudget = remaining < 0
 
   return (

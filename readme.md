@@ -48,7 +48,7 @@ The application is designed around a simple principle:
 
 ### Dashboard expense charts
 
-The dashboard shows confirmed COP expenses for the selected month by transaction date and category. Days without expenses are omitted, and uncategorized expenses are shown separately. Charts include an expandable text equivalent; they do not change balances or budget calculations.
+The dashboard shows confirmed COP expenses for the selected month by transaction date and category. Days without expenses are omitted, and uncategorized expenses are shown separately. Charts include an expandable text equivalent; they do not change balances or budget calculations. Account cards and alerts use the period summary balance, including net savings, transfers, and estimated yield. Pocket budget availability also includes net savings.
 
 ### 💳 Account & Wallet Management
 
