@@ -23,6 +23,7 @@ function formatCompact(value: number) {
 export default function ChartCard({ title, description, data, variant = 'bars' }: ChartCardProps) {
   const total = data.reduce((sum, item) => sum + item.value, 0)
   const isDonut = variant === 'donut'
+  const sparseDays = !isDonut && data.length <= 3
 
   return (
     <article className={`min-w-0 bg-transparent ${isDonut ? 'lg:border-l lg:border-ledger-line lg:pl-7' : 'lg:pr-7'}`}>
@@ -31,7 +32,7 @@ export default function ChartCard({ title, description, data, variant = 'bars' }
           <h3 className="text-base font-semibold text-ledger-text">{title}</h3>
           <p className="mt-1 text-sm text-ledger-muted">{description}</p>
         </div>
-        {data.length > 0 && <span className="shrink-0 rounded-full bg-ledger-paper px-3 py-1 text-xs font-medium tabular-nums text-ledger-text">{data.length} {isDonut ? 'categorías' : 'días'}</span>}
+        {data.length > 0 && <span className="shrink-0 rounded-full bg-ledger-paper px-3 py-1 text-xs font-medium tabular-nums text-ledger-text">{data.length} {isDonut ? (data.length === 1 ? 'categoría' : 'categorías') : (data.length === 1 ? 'día' : 'días')}</span>}
       </div>
       {data.length === 0 ? (
         <p className="flex min-h-64 items-center justify-center text-center text-sm text-ledger-muted">No hay gastos confirmados en este periodo.</p>
@@ -70,17 +71,35 @@ export default function ChartCard({ title, description, data, variant = 'bars' }
         </>
       ) : (
         <>
-          <div className="mt-5 h-64" aria-hidden="true">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data} margin={{ top: 10, right: 8, left: 0, bottom: 4 }}>
-                <CartesianGrid vertical={false} stroke="#e5e7eb" strokeDasharray="3 3" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={18} />
-                <YAxis width={52} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={formatCompact} />
-                <Tooltip formatter={(value) => formatCOP(Number(value))} labelFormatter={(label) => `Día ${String(label)}`} />
-                <Bar dataKey="value" name="Gastos" fill="#286344" radius={[5, 5, 0, 0]} maxBarSize={32} isAnimationActive={false} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {sparseDays ? (
+            <div className="mt-5">
+              <p className="text-sm text-ledger-muted">
+                {data.length === 1
+                  ? 'Un día tuvo gastos confirmados en este periodo.'
+                  : 'Pocos días tuvieron gastos confirmados en este periodo.'}
+              </p>
+              <dl className="mt-3 divide-y divide-ledger-line border-y border-ledger-line">
+                {data.map((item, index) => (
+                  <div key={`${item.name}-${index}`} className="flex items-center justify-between gap-4 py-3 text-sm">
+                    <dt className="text-ledger-text">Día {item.name}</dt>
+                    <dd className="shrink-0 tabular-nums font-medium text-ledger-text">{formatCOP(item.value)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : (
+            <div className="mt-5 h-64" aria-hidden="true">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data} margin={{ top: 10, right: 8, left: 0, bottom: 4 }}>
+                  <CartesianGrid vertical={false} stroke="#e5e7eb" strokeDasharray="3 3" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={18} />
+                  <YAxis width={52} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={formatCompact} />
+                  <Tooltip formatter={(value) => formatCOP(Number(value))} labelFormatter={(label) => `Día ${String(label)}`} />
+                  <Bar dataKey="value" name="Gastos" fill="#286344" radius={[5, 5, 0, 0]} maxBarSize={32} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
           <details className="mt-3 text-sm text-ledger-muted">
             <summary className="cursor-pointer text-ledger-green underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ledger-green">Ver datos del gráfico</summary>
             <dl className="mt-3 space-y-2">

@@ -58,7 +58,7 @@ Direction approval is not approval of every visual proposal. Remaining decisions
 Source-level observations from the shared stylesheet and reusable dashboard components; this is not a rendered review of the dashboard page.
 
 - `app/globals.css` defines the general ledger palette as CSS variables, while the `.origin-dashboard` rules introduce a second coffee-inspired palette with separate hard-coded colors and shadows. `tailwind.config.ts` exposes only the ledger variables as semantic colors. Before extending the dashboard styling, consolidate these into documented semantic roles without changing the existing visual direction by assumption.
-- `ChartCard` keeps chart values available as text and provides an explicit empty state, which supports comprehension when charts are sparse or unavailable. Its category palette and several chart colors are hard-coded locally, so later token consolidation should include chart series and maintain distinguishable categories.
+- `ChartCard` keeps chart values available as text, provides an explicit empty state, and uses a compact day-and-amount list when only one to three days have confirmed expenses. Its category palette and several chart colors are hard-coded locally, so later token consolidation should include chart series and maintain distinguishable categories.
 - The global reduced-motion rule reduces all transitions and animations to `0.01ms`. Review it against actual interaction feedback so reduced motion removes nonessential movement without making state changes unclear.
 - The configured body stack starts with Inter, but the root layout does not load a font asset. Verify the served font and the `font-serif` fallback in the rendered experience before treating typography as settled.
 
