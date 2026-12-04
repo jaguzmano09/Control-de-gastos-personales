@@ -1,6 +1,6 @@
 ﻿# Financial glossary and proposed model
 
-Status: Core semantics below are owner-confirmed for P2. This document is a product accounting design, not financial advice or a migration. The owner-confirmed destination/category/dashboard display aggregation (D17) has been implemented without rewriting stored personal records; the underlying ledger, opening-balance and yield-principal calculations still require reconciliation.
+Status: Core semantics below are owner-confirmed for P2. This document is a product accounting design, not financial advice or a migration. The owner-confirmed destination/category/dashboard display aggregation (D17) has been implemented without rewriting stored personal records. Monthly rollover now includes estimated yield and confirmed net transfers to match the displayed positive available balance; historical ledgers, opening-balance history, and yield-principal policy still require reconciliation.
 
 Some current calculations still conflict with the owner-confirmed semantics below. P2 must reconcile the ledger and yield calculations with those rules and existing personal records before changing persisted calculations.
 
@@ -16,7 +16,7 @@ Some current calculations still conflict with the owner-confirmed semantics belo
 | Available budget balance | Starts with confirmed income assigned to that category at that location, plus assigned positive rollover; expenses reduce it. A COP 300,000 funded allocation begins with COP 300,000 available. If it goes below zero, show the exact deficit. |
 | Category and pocket budget views | Available is calculated per account/pocket from that location's monthly budget, spending, net transfers, and destination-specific estimated yield. The category view and dashboard sum those exact location values by assigned category; categories do not create another pool of funds. |
 | Effective annual yield | The configured EA rate represents daily growth calculated from the total funded available balance in the pocket, regardless of which income category funded it. Show accrued yield as estimated until an actual credit is recorded. Use the product's actual rate and terms; a market average is not the user's rate. |
-| Monthly budget rollover | Positive unspent budget from the previous month, assigned to a category/location target. It increases that target's available budget, not a second pool of money. |
+| Monthly budget rollover | The previous month's positive available balance at each account/pocket, including confirmed net transfers and estimated accrued yield, carries into that same location for the next month. It increases that target's available budget, not a second pool of money. Negative-balance carry-forward remains unspecified and is not represented by the current nonnegative rollover constraint. |
 | Over-budget result | Show the exact negative remaining amount and make it reviewable. Do not silently clamp it to zero. Let the user record real expenses even when they exceed a plan; surface options to review or adjust the plan. |
 | Monthly balance language | Monthly movement totals and actual account balances are different measures. Label a period's net separately from the balance at a date to avoid implying that one selected month's activity is a cumulative balance. |
 
