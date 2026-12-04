@@ -148,7 +148,7 @@ export function EditTransaccionForm({
     const category = status.category_name ? `Categoría: ${status.category_name}` : 'Sin categoría'
     const assigned = status.assigned_amount + status.rollover_amount
     const budget = status.category_id && status.budget_assigned
-      ? assigned > 0 ? `Presupuesto: ${formatMoney(assigned, currencyCode)}` : `Financiado por transferencias: ${formatMoney(status.transfer_in, currencyCode)}`
+      ? assigned !== 0 ? `Presupuesto: ${formatMoney(assigned, currencyCode)}` : `Financiado por transferencias: ${formatMoney(status.transfer_in, currencyCode)}`
       : 'Sin presupuesto este mes'
     return `${category} · ${budget} · Disponible: ${formatMoney(status.available_with_yield, currencyCode)}`
   }
@@ -333,7 +333,7 @@ export function EditTransaccionForm({
 function LocationStatusSummary({ status, occurredAt, currencyCode }: { status: ExpenseLocationStatusWithYield; occurredAt: string; currencyCode: string }) {
   const periodLabel = formatYearMonth(occurredAt.slice(0, 7))
   const assigned = status.assigned_amount + status.rollover_amount
-  const budgetLabel = assigned > 0 ? formatMoney(assigned, currencyCode) : status.transfer_in > 0 ? `Financiado por transferencias (${formatMoney(status.transfer_in, currencyCode)})` : formatMoney(assigned, currencyCode)
+  const budgetLabel = assigned !== 0 ? formatMoney(assigned, currencyCode) : status.transfer_in > 0 ? `Financiado por transferencias (${formatMoney(status.transfer_in, currencyCode)})` : formatMoney(assigned, currencyCode)
   return (
     <dl className="grid gap-1 rounded-sm border border-black/10 bg-white px-3 py-2 text-xs sm:grid-cols-2">
       <div><dt className="inline text-ledger-muted">Ubicación: </dt><dd className="inline font-medium text-ledger-text">{status.location_name}</dd></div>

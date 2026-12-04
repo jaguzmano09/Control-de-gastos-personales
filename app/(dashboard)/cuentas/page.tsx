@@ -268,10 +268,10 @@ function LocationSummary({
     ? { label: 'Inactiva', classes: 'bg-black/5 text-ledger-muted' }
     : !status?.category_id
       ? { label: 'Sin categoría', classes: 'bg-amber-100 text-amber-900' }
-      : total <= 0
-        ? { label: 'Sin presupuesto', classes: 'bg-amber-100 text-amber-900' }
-        : available < 0
-          ? { label: 'Sobre presupuesto', classes: 'bg-red-100 text-red-800' }
+      : available < 0
+        ? { label: rollover < 0 ? 'Déficit arrastrado' : 'Sobre presupuesto', classes: 'bg-red-100 text-red-800' }
+        : !status?.budget_assigned
+          ? { label: 'Sin presupuesto', classes: 'bg-amber-100 text-amber-900' }
           : { label: 'Lista para gastos', classes: 'bg-ledger-green/10 text-ledger-green' }
 
   return (
@@ -295,7 +295,7 @@ function LocationSummary({
       </dl>
 
       <p className="border-t border-black/[0.06] py-2.5 text-xs text-ledger-muted">
-        Asignado {formatMoney(assigned, currencyCode)} · Sobrante {formatMoney(rollover, currencyCode)}
+        Asignado {formatMoney(assigned, currencyCode)} · {rollover < 0 ? 'Déficit anterior' : 'Sobrante'} {formatMoney(rollover, currencyCode)}
         {threshold !== undefined ? ` · Alerta ${threshold}%` : ''}
       </p>
       {total > 0 && (
@@ -307,7 +307,7 @@ function LocationSummary({
       )}
 
       {!status?.category_id && <p className="border-t border-black/[0.06] py-2.5 text-xs leading-5 text-ledger-muted">La categoría y el presupuesto se asignan al registrar un ingreso o una transferencia.</p>}
-      {status?.category_id && total <= 0 && <p className="border-t border-black/[0.06] py-2.5 text-xs leading-5 text-ledger-muted">Asigna el presupuesto con un ingreso o recibe una transferencia en este destino.</p>}
+      {status?.category_id && !status.budget_assigned && <p className="border-t border-black/[0.06] py-2.5 text-xs leading-5 text-ledger-muted">Asigna el presupuesto con un ingreso o recibe una transferencia en este destino.</p>}
       {status?.category_id && <form action={updateWalletBudgetThreshold} className="flex flex-wrap items-end gap-3 border-t border-black/[0.06] py-3">
         {walletId ? <input type="hidden" name="wallet_id" value={walletId} /> : <input type="hidden" name="account_id" value={locationId} />}
         <input type="hidden" name="period_month" value={periodMonth} />

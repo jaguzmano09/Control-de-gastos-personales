@@ -365,7 +365,7 @@ function LocationStatusSummary({ status, currentPeriodMonth, transactionType, ro
   const assigned = status.assigned_amount + status.rollover_amount
   const budgetLabel = !status.category_id || !status.budget_assigned
     ? 'Sin asignar'
-    : assigned > 0 ? formatMoney(assigned, currencyCode) : `Transferencias (${formatMoney(status.transfer_in, currencyCode)})`
+    : assigned !== 0 ? formatMoney(assigned, currencyCode) : `Transferencias (${formatMoney(status.transfer_in, currencyCode)})`
   const state = isLoading
     ? { label: 'Consultando', classes: 'bg-black/5 text-ledger-muted' }
     : hasError
@@ -375,7 +375,7 @@ function LocationStatusSummary({ status, currentPeriodMonth, transactionType, ro
         : !status.budget_assigned
           ? { label: 'Sin presupuesto', classes: 'bg-amber-100 text-amber-900' }
           : status.available_with_yield < 0
-            ? { label: 'Sobre presupuesto', classes: 'bg-red-100 text-red-800' }
+            ? { label: status.rollover_amount < 0 ? 'Déficit arrastrado' : 'Sobre presupuesto', classes: 'bg-red-100 text-red-800' }
             : { label: 'Disponible para gastos', classes: 'bg-ledger-green/10 text-ledger-green' }
 
   return (

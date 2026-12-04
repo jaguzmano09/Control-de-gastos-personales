@@ -21,13 +21,13 @@ export function RolloverReviewCard({ review, categories }: { review: RolloverRev
             {review.wallet_name ? `Bolsillo: ${review.wallet_name} · ${review.account_name}` : `Cuenta: ${review.account_name}`}
           </p>
           <p className="mt-1 text-xs text-ledger-muted">
-            Sobrante para {new Date(`${review.target_period_month}T00:00:00`).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' })}
+            {Number(review.amount) < 0 ? 'Déficit' : 'Sobrante'} para {new Date(`${review.target_period_month}T00:00:00`).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' })}
           </p>
           <p className={`mt-1 text-xs ${review.status === 'assigned' ? 'text-ledger-green' : 'text-amber-700'}`}>
             {review.status === 'assigned' ? 'Categoría asignada' : 'Pendiente de asignación'}
           </p>
         </div>
-        <p className="text-sm font-medium text-ledger-green">
+        <p className={`text-sm font-medium ${Number(review.amount) < 0 ? 'text-red-700' : 'text-ledger-green'}`}>
           {Number(review.amount).toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })}
         </p>
       </summary>

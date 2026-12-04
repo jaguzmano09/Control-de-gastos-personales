@@ -133,8 +133,8 @@ export default async function RevisionPage({ searchParams }: { searchParams: Pro
   }>
   const accountNames = new Map(accounts.map((account) => [account.id, account.name]))
   const walletNames = new Map(wallets.map((wallet) => [wallet.id, wallet.name]))
-  const pendingRollovers = rollovers.filter((rollover) => rollover.status === 'pending' && Number(rollover.amount) > 0)
-  const assignedRollovers = rollovers.filter((rollover) => rollover.status === 'assigned' && Number(rollover.amount) > 0)
+  const pendingRollovers = rollovers.filter((rollover) => rollover.status === 'pending' && Number(rollover.amount) !== 0)
+  const assignedRollovers = rollovers.filter((rollover) => rollover.status === 'assigned' && Number(rollover.amount) !== 0)
 
   const duplicadosConMatch = await Promise.all(
     duplicados.map(async (dup) => {
@@ -224,8 +224,8 @@ export default async function RevisionPage({ searchParams }: { searchParams: Pro
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 sm:p-5 [&::-webkit-details-marker]:hidden">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-700">Presupuesto arrastrado</p>
-            <h2 className="mt-1 font-serif text-xl text-ledger-text">Sobrantes</h2>
-            <p className="mt-1 text-sm text-ledger-muted">Gestiona los sobrantes pendientes y revisa los que ya fueron asignados.</p>
+            <h2 className="mt-1 font-serif text-xl text-ledger-text">Saldos anteriores</h2>
+            <p className="mt-1 text-sm text-ledger-muted">Revisa los sobrantes y déficits que pasan al mes siguiente.</p>
           </div>
           <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-700">
             {pendingRollovers.length + assignedRollovers.length} registros
@@ -236,7 +236,7 @@ export default async function RevisionPage({ searchParams }: { searchParams: Pro
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
               <div>
                 <p className="text-sm font-semibold text-ledger-text">Por asignar</p>
-                <p className="mt-1 text-xs text-ledger-muted">Asigna una categoría a cada sobrante del mes.</p>
+                <p className="mt-1 text-xs text-ledger-muted">Asigna una categoría a cada saldo pendiente del mes.</p>
               </div>
               <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700">{pendingRollovers.length}</span>
             </summary>
@@ -253,7 +253,7 @@ export default async function RevisionPage({ searchParams }: { searchParams: Pro
                 />
               ))}
               {pendingRollovers.length === 0 && (
-                <p className="rounded-lg border border-dashed border-amber-200 p-4 text-sm text-ledger-muted">No hay sobrantes pendientes de asignación.</p>
+                <p className="rounded-lg border border-dashed border-amber-200 p-4 text-sm text-ledger-muted">No hay saldos pendientes de asignación.</p>
               )}
             </div>
           </details>
@@ -279,7 +279,7 @@ export default async function RevisionPage({ searchParams }: { searchParams: Pro
                 />
               ))}
               {assignedRollovers.length === 0 && (
-                <p className="rounded-lg border border-dashed border-ledger-green/20 p-4 text-sm text-ledger-muted">No hay sobrantes asignados en el mes actual.</p>
+                <p className="rounded-lg border border-dashed border-ledger-green/20 p-4 text-sm text-ledger-muted">No hay saldos anteriores asignados en el mes actual.</p>
               )}
             </div>
           </details>

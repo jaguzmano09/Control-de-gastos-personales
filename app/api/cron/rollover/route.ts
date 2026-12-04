@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { hasValidCronAuthorization } from '@/lib/security/cron-auth'
 import { todayInBogota } from '@/lib/date-utils'
-import { positiveRollover } from '@/lib/finance/rollover'
+import { calculateRollover } from '@/lib/finance/rollover'
 import { calculateDailyYield } from '@/lib/yield-calculation'
 
 const internalErrorResponse = () => NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -219,7 +219,7 @@ export async function GET(request: NextRequest) {
         })
       : 0
     const fundedAmount = Number(budget.total_budget ?? (Number(budget.assigned_amount) + Number(budget.rollover_amount)))
-    const leftover = positiveRollover({ funded: fundedAmount, spent, savingsNet, transferIn, transferOut, yieldAmount })
+    const leftover = calculateRollover({ funded: fundedAmount, spent, savingsNet, transferIn, transferOut, yieldAmount })
     const budgetAccountId = budget.account_id ?? accountIdByWalletId.get(budget.wallet_id ?? '')
     const isCopBudget = budgetAccountId ? currencyByAccountId.get(budgetAccountId) === 'COP' : false
     const configuredCategoryId = budget.wallet_id

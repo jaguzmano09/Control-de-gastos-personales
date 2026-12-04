@@ -323,7 +323,7 @@ Use this section or reference task IDs in conversation. Confirmed requirements a
 | Identity quality | Distinctive identity expressed in useful, enjoyable product behavior as well as visuals | Required by owner; PlaENC and Concept B selected for refinement, full system remains open |
 | Owner administration | Same identity retains full personal use plus a protected product-metrics area | Required by owner; metric scope and trusted provisioning details open |
 | Privacy | First-class cross-phase requirement; aggregate administration without routine access to others' finances | Required by owner; detailed retention/reporting rules to specify |
-| Financial semantics | D17 confirms destination-level available as the single source for category and dashboard aggregation; remaining opening-balance, yield posting/rounding, and overspend rollover decisions remain open | Partially confirmed |
+| Financial semantics | D17 confirms destination-level available as the single source for category and dashboard aggregation; signed month-end available now carries into the next month, including a deficit. Opening-balance and yield posting/rounding decisions remain open. | Partially confirmed |
 | Phase order | Keep integrity/privacy gates before external access; allow discovery/design overlap | Open |
 | Commercial scope | Do not assume billing, subscriptions, teams, or internationalization | Open |
 | Capacity and dates | Estimate after scope/dependencies are agreed | Open |

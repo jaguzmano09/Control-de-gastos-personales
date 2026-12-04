@@ -99,7 +99,7 @@ export default async function PresupuestoCategoriasPage({
                 </div>
                 <div className="mt-5 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 xl:grid-cols-7">
                 <Metric label="Presupuesto" value={assigned} currency={currency} />
-                <Metric label="Sobrante" value={rollover} currency={currency} />
+                <Metric label={rollover < 0 ? 'Déficit anterior' : 'Sobrante'} value={rollover} currency={currency} />
                 <Metric label="Gastos" value={spent} currency={currency} />
                 <Metric label="Ahorro neto" value={allocation?.savingsNet ?? 0} currency={currency} />
                 <Metric label="Transferencias netas" value={allocation?.transferMovement ?? 0} currency={currency} />

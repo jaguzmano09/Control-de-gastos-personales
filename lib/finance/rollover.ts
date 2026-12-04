@@ -2,7 +2,7 @@ import { calculateAvailableBalance, type AvailableBalanceInput } from './availab
 
 export type RolloverInput = AvailableBalanceInput
 
-export function positiveRollover({
+export function calculateRollover({
   funded,
   spent,
   savingsNet = 0,
@@ -10,5 +10,7 @@ export function positiveRollover({
   transferOut,
   yieldAmount = 0,
 }: RolloverInput): number {
-  return Math.max(calculateAvailableBalance({ funded, spent, savingsNet, transferIn, transferOut, yieldAmount }), 0)
+  const available = calculateAvailableBalance({ funded, spent, savingsNet, transferIn, transferOut, yieldAmount })
+  const cents = Math.round(available * 100)
+  return cents === 0 ? 0 : cents / 100
 }

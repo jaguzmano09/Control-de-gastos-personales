@@ -86,7 +86,7 @@ export default async function DashboardHomePage({
     return summary.walletIdsWithMovement.has(wallet.id)
       || Number(budget?.total_budget ?? 0) > 0
       || Number(budget?.assigned_amount ?? 0) > 0
-      || Number(budget?.rollover_amount ?? 0) > 0
+      || Number(budget?.rollover_amount ?? 0) !== 0
   })
   const accountsWithMovement = (accounts ?? []).filter((account) => {
     const accountSummary = summary.accountById.get(account.id)
@@ -98,7 +98,7 @@ export default async function DashboardHomePage({
         || accountSummary.transferencia > 0
         || accountSummary.transferIn > 0
         || accountSummary.transferOut > 0
-        || accountSummary.rollover > 0
+        || accountSummary.rollover !== 0
       : false
   })
   const accountsWithoutMovement = (accounts ?? []).filter((account) => !accountsWithMovement.some((item) => item.id === account.id))
@@ -181,11 +181,11 @@ export default async function DashboardHomePage({
               <p className="text-sm font-medium text-white/80">Balance del periodo · COP</p>
               <p className="mt-3 break-words text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{formatCOP(summary.balance)}</p>
             </div>
-            <p className="mt-5 max-w-sm text-sm leading-6 text-white/80">Resultado de ingresos, gastos, ahorro y sobrantes en {formatYearMonth(selectedPeriod)}.</p>
+            <p className="mt-5 max-w-sm text-sm leading-6 text-white/80">Resultado de ingresos, gastos, ahorro y saldos anteriores en {formatYearMonth(selectedPeriod)}.</p>
           </div>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-white/20 p-6 sm:grid-cols-4 sm:p-8 lg:border-l lg:border-t-0">
             <SummaryStat label="Ingresos" value={summary.totals.ingreso} />
-            <SummaryStat label="Sobrantes anteriores" value={summary.rolloverTotal} />
+            <SummaryStat label="Saldo anterior" value={summary.rolloverTotal} />
             <SummaryStat label="Gastos" value={summary.totals.gasto} />
             <SummaryStat label="Ahorro" value={summary.totals.ahorro} />
           </dl>
@@ -243,7 +243,7 @@ export default async function DashboardHomePage({
                 <span className="font-semibold">{categoryHighlight.name}</span>{' '}
                 {categoryHighlight.remaining < 0
                   ? `superó el presupuesto por ${formatCOP(Math.abs(categoryHighlight.remaining))}.`
-                  : `lleva ${categoryHighlight.percent.toFixed(0)}% consumido; quedan ${formatCOP(Math.max(categoryHighlight.remaining, 0))}.`}
+                  : `lleva ${categoryHighlight.percent.toFixed(0)}% consumido; disponible ${formatCOP(categoryHighlight.remaining)}.`}
               </p>
             </div>
           )}
@@ -350,7 +350,7 @@ export default async function DashboardHomePage({
                 alertThreshold={budget?.alert_threshold_percent ? Number(budget.alert_threshold_percent) : undefined}
               >
                 <BudgetMetric label="Asignado" value={Number(budget?.assigned_amount ?? 0)} />
-                <BudgetMetric label="Sobrante" value={Number(budget?.rollover_amount ?? 0)} />
+                <BudgetMetric label={Number(budget?.rollover_amount ?? 0) < 0 ? 'Déficit anterior' : 'Sobrante'} value={Number(budget?.rollover_amount ?? 0)} />
                 <BudgetMetric label="Disponible del presupuesto" value={available} positive />
                 <BudgetMetric label="Ahorro neto" value={summary.savingsByWallet.get(wallet.id) ?? 0} />
                 <BudgetMetric label="Rendimientos" value={yieldAmount} positive />
@@ -428,7 +428,7 @@ export default async function DashboardHomePage({
                   <div><dt className="text-ledger-muted">Rendimiento estimado</dt><dd className="mt-1 font-medium text-ledger-green">{formatCOP(yieldAmount)}</dd></div>
                   <div><dt className="text-ledger-muted">Disponible antes de salidas</dt><dd className="mt-1 font-medium text-ledger-text">{formatCOP(availableBeforeOutflow)}</dd></div>
                   <div><dt className="text-ledger-muted">Salidas del periodo</dt><dd className="mt-1 font-medium text-ledger-text">{formatCOP(outflow)}</dd></div>
-                  <div><dt className="text-ledger-muted">Sobrante incluido</dt><dd className="mt-1 font-medium text-ledger-text">{formatCOP(rollover)}</dd></div>
+                  <div><dt className="text-ledger-muted">{rollover < 0 ? 'Déficit anterior' : 'Sobrante incluido'}</dt><dd className="mt-1 font-medium text-ledger-text">{formatCOP(rollover)}</dd></div>
                 </dl>
                 <div className="pt-4">
                   <div>
