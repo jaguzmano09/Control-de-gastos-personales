@@ -246,13 +246,13 @@ export function NuevaTransaccionForm({
 
           <div>
             <label className="block text-sm text-ledger-text">{isCurrencyConversion ? `Monto que sale (${sourceCurrency})` : `Monto (${sourceCurrency})`}</label>
-            <input type="number" min="0.000001" step={sourceCurrency === 'COP' ? '1' : 'any'} value={amount} onChange={(e) => setAmount(e.target.value)} required className={inputClass} />
+            <input type="number" min={sourceCurrency === 'COP' ? '1' : '0.000001'} step={sourceCurrency === 'COP' ? '1' : 'any'} value={amount} onChange={(e) => setAmount(e.target.value)} required className={inputClass} />
           </div>
 
           {isCurrencyConversion && <section className="rounded-xl border border-ledger-green/20 bg-ledger-green/5 p-4">
             <h2 className="mb-3 text-sm font-semibold text-ledger-text">Cambio de moneda</h2>
             <label className="block text-sm font-medium text-ledger-text">Monto recibido en {destinationCurrency}
-              <input type="number" min="0.000001" step={destinationCurrency === 'COP' ? '1' : 'any'} value={destinationAmount} onChange={(e) => setDestinationAmount(e.target.value)} required className={inputClass} />
+              <input type="number" min={destinationCurrency === 'COP' ? '1' : '0.000001'} step={destinationCurrency === 'COP' ? '1' : 'any'} value={destinationAmount} onChange={(e) => setDestinationAmount(e.target.value)} required className={inputClass} />
             </label>
             <p className="mt-2 text-xs leading-5 text-ledger-muted">Escribe el importe que llegó realmente al destino, después de las comisiones del cambio.</p>
             <p aria-live="polite" className="mt-3 text-sm font-semibold text-ledger-green">{exchangeRate ? `Tasa efectiva: ${formatExchangeRate(exchangeRate, sourceCurrency, destinationCurrency)}` : 'La tasa efectiva aparecerá al completar ambos importes.'}</p>

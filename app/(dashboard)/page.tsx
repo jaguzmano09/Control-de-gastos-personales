@@ -163,7 +163,7 @@ export default async function DashboardHomePage({
               <path d="M22.5 5v6.5H29M12 17h12M12 21.5h8" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
               <circle cx="12" cy="27" r="1.5" fill="currentColor" />
             </svg>
-                      <span><strong>Pla☕ENC</strong><small>COP · {selectedPeriod}</small></span>
+            <span><strong>PlaENC</strong><small>COP · {selectedPeriod}</small></span>
           </div>
           {pendingCount > 0 && (
             <Link href="/revision" className="mt-4 inline-flex items-center gap-2 border-b border-amber-700 pb-1 text-sm font-semibold text-amber-800 hover:text-amber-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">

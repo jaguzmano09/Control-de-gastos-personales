@@ -282,12 +282,12 @@ export function EditTransaccionForm({
 
         <div>
           <label className="block text-sm text-ledger-text">{isCurrencyConversion ? `Monto que sale (${sourceCurrency})` : `Monto (${sourceCurrency})`}</label>
-          <input type="number" name="amount" min="0.000001" step={sourceCurrency === 'COP' ? '1' : 'any'} value={amount} onChange={(event) => setAmount(event.target.value)} required className={inputClass} />
+          <input type="number" name="amount" min={sourceCurrency === 'COP' ? '1' : '0.000001'} step={sourceCurrency === 'COP' ? '1' : 'any'} value={amount} onChange={(event) => setAmount(event.target.value)} required className={inputClass} />
         </div>
 
         {isCurrencyConversion && <div className="rounded-xl border border-ledger-green/20 bg-ledger-green/5 p-4">
           <label className="block text-sm font-medium text-ledger-text">Monto recibido en {destinationCurrency}
-            <input type="number" name="destination_amount" min="0.000001" step={destinationCurrency === 'COP' ? '1' : 'any'} value={destinationAmount} onChange={(event) => setDestinationAmount(event.target.value)} required className={inputClass} />
+            <input type="number" name="destination_amount" min={destinationCurrency === 'COP' ? '1' : '0.000001'} step={destinationCurrency === 'COP' ? '1' : 'any'} value={destinationAmount} onChange={(event) => setDestinationAmount(event.target.value)} required className={inputClass} />
           </label>
           <p aria-live="polite" className="mt-2 text-sm font-semibold text-ledger-green">{exchangeRate ? `Tasa efectiva: ${formatExchangeRate(exchangeRate, sourceCurrency, destinationCurrency)}` : 'Completa ambos importes para revisar la tasa.'}</p>
         </div>}
