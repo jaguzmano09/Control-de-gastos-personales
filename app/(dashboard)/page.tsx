@@ -81,7 +81,13 @@ export default async function DashboardHomePage({
     list.push(wallet)
     walletsByAccount.set(wallet.account_id, list)
   }
-  const walletsWithMovement = (wallets ?? []).filter((wallet) => summary.walletIdsWithMovement.has(wallet.id))
+  const walletsToDisplay = (wallets ?? []).filter((wallet) => {
+    const budget = (walletBudgets ?? []).find((item) => item.wallet_id === wallet.id)
+    return summary.walletIdsWithMovement.has(wallet.id)
+      || Number(budget?.total_budget ?? 0) > 0
+      || Number(budget?.assigned_amount ?? 0) > 0
+      || Number(budget?.rollover_amount ?? 0) > 0
+  })
   const accountsWithMovement = (accounts ?? []).filter((account) => {
     const accountSummary = summary.accountById.get(account.id)
     return accountSummary
@@ -139,47 +145,21 @@ export default async function DashboardHomePage({
       return aPriority - bPriority || a.percent - b.percent
     })[0]
   const quickActions = [
-    {
-      href: `/transacciones?period=${selectedPeriod}`,
-      label: 'Transacciones',
-      value: formatCOP(summary.balance),
-      detail: 'Balance del periodo en COP',
-      accent: 'border-ledger-green/40 bg-ledger-green/5 text-ledger-green',
-    },
-    {
-      href: '/presupuestos/categorias',
-      label: 'Presupuestos',
-      value: `${budgetedDestinations}`,
-      detail: 'Asignaciones activas',
-      accent: 'border-amber-400/40 bg-amber-50 text-amber-700',
-    },
-    {
-      href: '/transacciones/ocr',
-      label: 'Factura OCR',
-      value: 'OCR',
-      detail: 'Registro desde factura',
-      accent: 'border-sky-400/40 bg-sky-50 text-sky-700',
-    },
-    {
-      href: '/correo',
-      label: 'Email sync',
-      value: pendingCount > 0 ? String(pendingCount) : 'OK',
-      detail: pendingCount > 0 ? 'Movimientos por revisar' : 'Correo bancario',
-      accent: pendingCount > 0
-        ? 'border-red-300 bg-red-50 text-red-700'
-        : 'border-black/10 bg-white text-ledger-text',
-    },
+    { href: `/transacciones?period=${selectedPeriod}`, label: 'Movimientos' },
+    { href: '/presupuestos/categorias', label: `Presupuestos · ${budgetedDestinations}` },
+    { href: '/transacciones/ocr', label: 'Registrar factura' },
+    { href: '/correo', label: pendingCount > 0 ? `Correo · ${pendingCount} por revisar` : 'Correo bancario' },
   ]
 
   return (
-    <div className="space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-5 border-b border-ledger-line pb-5">
+    <div className="space-y-10 pb-8">
+      <header className="flex flex-wrap items-end justify-between gap-5">
         <div>
-          <h1 className="font-serif text-3xl tracking-tight text-ledger-text sm:text-4xl">Tu dinero, en contexto</h1>
-          <p className="mt-2 text-sm text-ledger-muted">{formatYearMonth(selectedPeriod)} · movimientos y destinos en un mismo lugar.</p>
+          <h1 className="font-serif text-3xl leading-tight tracking-tight text-ledger-text sm:text-4xl">Tu dinero, en contexto</h1>
+          <p className="mt-2 text-sm text-ledger-muted">{formatYearMonth(selectedPeriod)} · un panorama de tus movimientos y destinos.</p>
           {pendingCount > 0 && (
-            <Link href="/revision" className="mt-3 inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
-              <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+            <Link href="/revision" className="mt-4 inline-flex items-center gap-2 border-b border-amber-700 pb-1 text-sm font-semibold text-amber-800 hover:text-amber-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
+              <span className="h-2 w-2 rounded-full bg-amber-600" aria-hidden="true" />
               {pendingCount} {pendingCount === 1 ? 'movimiento por revisar' : 'movimientos por revisar'}
             </Link>
           )}
@@ -194,39 +174,31 @@ export default async function DashboardHomePage({
         </form>
       </header>
 
-      <nav aria-label="Accesos principales" className="flex flex-wrap gap-2">
-        {quickActions.map((action) => (
-          <a
-            key={action.href}
-            href={action.href}
-            className="group flex min-h-14 min-w-[10rem] flex-1 items-center justify-between gap-3 rounded-xl border border-ledger-line bg-white px-4 py-3 transition-colors hover:border-ledger-green/40 hover:bg-ledger-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ledger-green motion-reduce:transition-none"
-          >
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-ledger-text">{action.label}</span>
-              <span className="mt-0.5 block truncate text-xs text-ledger-muted">{action.detail}</span>
-            </span>
-            <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium ${action.accent}`}>
-              {action.value}
-            </span>
-          </a>
-        ))}
-      </nav>
-
-      <section aria-label="Balance y movimientos del periodo" className="overflow-hidden rounded-2xl border border-ledger-green/20 bg-white">
-        <div className="grid lg:grid-cols-[minmax(17rem,0.9fr)_2fr]">
-          <div className="bg-ledger-green p-6 text-white sm:p-8">
-            <p className="text-sm font-medium text-white/85">Balance del periodo en COP</p>
-            <p className="mt-4 break-words text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{formatCOP(summary.balance)}</p>
-            <p className="mt-3 max-w-sm text-sm leading-6 text-white/85">Ingresos, gastos, ahorro y sobrantes incluidos en {formatYearMonth(selectedPeriod)}.</p>
+      <section aria-label="Balance y movimientos del periodo" className="overflow-hidden rounded-[1.75rem] bg-ledger-green text-white shadow-[0_16px_38px_rgba(20,37,29,0.12)]">
+        <div className="grid lg:grid-cols-[minmax(17rem,1.1fr)_1.9fr]">
+          <div className="flex flex-col justify-between p-6 sm:p-8">
+            <div>
+              <p className="text-sm font-medium text-white/80">Balance del periodo · COP</p>
+              <p className="mt-3 break-words text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{formatCOP(summary.balance)}</p>
+            </div>
+            <p className="mt-5 max-w-sm text-sm leading-6 text-white/80">Resultado de ingresos, gastos, ahorro y sobrantes en {formatYearMonth(selectedPeriod)}.</p>
           </div>
-          <div className="grid grid-cols-2 gap-px bg-ledger-line sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-white/20 p-6 sm:grid-cols-4 sm:p-8 lg:border-l lg:border-t-0">
             <SummaryStat label="Ingresos" value={summary.totals.ingreso} />
             <SummaryStat label="Sobrantes anteriores" value={summary.rolloverTotal} />
             <SummaryStat label="Gastos" value={summary.totals.gasto} />
             <SummaryStat label="Ahorro" value={summary.totals.ahorro} />
-          </div>
+          </dl>
         </div>
       </section>
+
+      <nav aria-label="Accesos principales" className="flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-ledger-line py-3">
+        {quickActions.map((action) => (
+          <a key={action.href} href={action.href} className="min-h-10 content-center text-sm font-medium text-ledger-text underline decoration-ledger-green/35 underline-offset-4 transition-colors hover:text-ledger-green focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ledger-green motion-reduce:transition-none">
+            {action.label}
+          </a>
+        ))}
+      </nav>
 
       <section aria-labelledby="expense-charts-title">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -238,14 +210,14 @@ export default async function DashboardHomePage({
             Ver movimientos
           </Link>
         </div>
-        <div className="mt-4 grid gap-4 lg:grid-cols-12">
-          <ChartCard title="Ritmo diario" description="Compara cuánto salió en cada día con gastos registrados." data={dailyExpenses} />
-          <ChartCard title="Reparto por categoría" description="Qué parte del gasto corresponde a cada categoría." data={categoryExpenses} variant="donut" />
+        <div className="mt-5 grid gap-7 border-y border-ledger-line py-5 lg:grid-cols-[1.35fr_1fr] lg:gap-0">
+          <ChartCard title="Ritmo diario" description="Gastos registrados por día." data={dailyExpenses} />
+          <ChartCard title="Reparto por categoría" description="Participación de cada categoría en el gasto." data={categoryExpenses} variant="donut" />
         </div>
       </section>
 
-      <details className="panel overflow-hidden">
-        <summary className="cursor-pointer list-none bg-white p-5 [&::-webkit-details-marker]:hidden sm:p-6">
+      <details open className="overflow-hidden border-y border-ledger-line">
+        <summary className="cursor-pointer list-none py-5 [&::-webkit-details-marker]:hidden sm:py-6">
           <div className="flex items-start gap-3">
             <span className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ledger-green/10 text-ledger-green" aria-hidden="true">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -257,20 +229,11 @@ export default async function DashboardHomePage({
               <p className="mt-1 text-sm text-ledger-muted">Controla el consumo y el saldo disponible de cada categoría.</p>
             </div>
           </div>
-          <div className="mt-5 grid grid-cols-2 gap-2 border-t border-black/5 pt-4 sm:grid-cols-3">
-            <div className="rounded-xl bg-ledger-green/[0.06] px-3 py-2.5">
-              <p className="text-[11px] uppercase tracking-[0.12em] text-ledger-muted">Categorías</p>
-              <p className="mt-1 text-base font-semibold text-ledger-text">{categoryBudgetsWithActivity.length}</p>
-            </div>
-            <div className="rounded-xl bg-black/[0.03] px-3 py-2.5">
-              <p className="text-[11px] uppercase tracking-[0.12em] text-ledger-muted">Asignado</p>
-              <p className="mt-1 text-base font-semibold text-ledger-text">{formatCOP(categoryBudgetStats.total)}</p>
-            </div>
-            <div className="col-span-2 rounded-xl bg-amber-50/80 px-3 py-2.5 sm:col-span-1">
-              <p className="text-[11px] uppercase tracking-[0.12em] text-ledger-muted">Consumido</p>
-              <p className="mt-1 text-base font-semibold text-amber-700">{formatCOP(categoryBudgetStats.spent)}</p>
-            </div>
-          </div>
+          <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-ledger-line pt-4 sm:grid-cols-3">
+            <div><dt className="text-xs text-ledger-muted">Categorías activas</dt><dd className="mt-1 text-base font-semibold text-ledger-text">{categoryBudgetsWithActivity.length}</dd></div>
+            <div><dt className="text-xs text-ledger-muted">Presupuesto total</dt><dd className="mt-1 text-base font-semibold text-ledger-text">{formatCOP(categoryBudgetStats.total)}</dd></div>
+            <div className="col-span-2 sm:col-span-1"><dt className="text-xs text-ledger-muted">Consumido</dt><dd className="mt-1 text-base font-semibold text-amber-800">{formatCOP(categoryBudgetStats.spent)}</dd></div>
+          </dl>
           {categoryHighlight && (
             <div className={`mt-3 flex items-center gap-3 rounded-xl border px-3 py-2.5 ${categoryHighlight.remaining < 0 ? 'border-red-200 bg-red-50/70' : 'border-amber-200 bg-amber-50/70'}`}>
               <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm ${categoryHighlight.remaining < 0 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`} aria-hidden="true">
@@ -285,14 +248,13 @@ export default async function DashboardHomePage({
             </div>
           )}
         </summary>
-        <div className="border-t border-black/5 bg-black/[0.015] p-4 sm:p-6">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ledger-muted">Detalle por categoría</p>
-          <a href={`/presupuestos/categorias?month=${selectedPeriod}`} className="text-xs font-medium text-ledger-green transition hover:text-ledger-text">
+        <div className="border-t border-ledger-line py-4 sm:py-5">
+          <div className="mb-3 flex justify-end">
+          <a href={`/presupuestos/categorias?month=${selectedPeriod}`} className="text-sm font-medium text-ledger-green underline underline-offset-2 transition hover:text-ledger-text">
               Administrar presupuestos
             </a>
           </div>
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="divide-y divide-ledger-line">
           {categoryBudgetsWithActivity.map((budget) => {
             return (
               <BudgetCard
@@ -323,27 +285,15 @@ export default async function DashboardHomePage({
         </div>
       </details>
 
-      <section className="panel overflow-hidden">
-        <div className="bg-white px-5 py-5 sm:px-6">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ledger-green">Destinos financieros</p>
-            <h2 className="mt-1 font-serif text-2xl text-ledger-text">Bolsillos y cuentas</h2>
-            <p className="mt-1 text-sm text-ledger-muted">Revisa los destinos con actividad y el estado general de tus cuentas este mes.</p>
-          </div>
-          <div className="mt-5 grid grid-cols-2 gap-2 border-t border-black/5 pt-4 sm:grid-cols-3">
-            <div className="rounded-xl bg-sky-50/80 px-3 py-2.5">
-              <p className="text-[11px] uppercase tracking-[0.12em] text-ledger-muted">Cuentas activas</p>
-              <p className="mt-1 text-base font-semibold text-ledger-text">{accounts?.length ?? 0}</p>
-            </div>
-            <div className="rounded-xl bg-ledger-green/[0.06] px-3 py-2.5">
-              <p className="text-[11px] uppercase tracking-[0.12em] text-ledger-muted">Con actividad</p>
-              <p className="mt-1 text-base font-semibold text-ledger-green">{accountsWithMovement.length}</p>
-            </div>
-            <div className="col-span-2 rounded-xl bg-black/[0.03] px-3 py-2.5 sm:col-span-1">
-              <p className="text-[11px] uppercase tracking-[0.12em] text-ledger-muted">Sin actividad</p>
-              <p className="mt-1 text-base font-semibold text-ledger-text">{accountsWithoutMovement.length}</p>
-            </div>
-          </div>
+      <section className="space-y-8 border-t border-ledger-line pt-6">
+        <div>
+          <h2 className="font-serif text-2xl text-ledger-text sm:text-3xl">Bolsillos y cuentas</h2>
+          <p className="mt-2 text-sm text-ledger-muted">El saldo muestra el dinero registrado; el disponible refleja el presupuesto del periodo.</p>
+          <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-ledger-line pt-4 sm:grid-cols-3">
+            <div><dt className="text-xs text-ledger-muted">Cuentas activas</dt><dd className="mt-1 text-base font-semibold text-ledger-text">{(accounts?.length ?? 0) + foreignAccounts.length}</dd></div>
+            <div><dt className="text-xs text-ledger-muted">Con movimiento</dt><dd className="mt-1 text-base font-semibold text-ledger-green">{accountsWithMovement.length}</dd></div>
+            <div className="col-span-2 sm:col-span-1"><dt className="text-xs text-ledger-muted">Sin actividad en COP</dt><dd className="mt-1 text-base font-semibold text-ledger-text">{accountsWithoutMovement.length}</dd></div>
+          </dl>
           {accountHighlight && (
             <div className={`mt-3 flex items-center gap-3 rounded-xl border px-3 py-2.5 ${accountHighlight.balance < 0 ? 'border-red-200 bg-red-50/70' : 'border-amber-200 bg-amber-50/70'}`}>
               <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm ${accountHighlight.balance < 0 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`} aria-hidden="true">
@@ -358,8 +308,8 @@ export default async function DashboardHomePage({
             </div>
           )}
         </div>
-      <details open className="hidden border-t border-black/10 overflow-hidden">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 border-b border-black/10 bg-white p-5 [&::-webkit-details-marker]:hidden sm:p-6">
+      <details open id="wallet-overview" className="border-t border-ledger-line overflow-hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 border-b border-ledger-line py-5 [&::-webkit-details-marker]:hidden sm:py-6">
           <div className="flex items-start gap-3">
             <span className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700" aria-hidden="true">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -373,11 +323,11 @@ export default async function DashboardHomePage({
             </div>
           </div>
           <span className="hidden rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-700 sm:inline-flex">
-            {walletsWithMovement.length} con movimiento
+            {walletsToDisplay.length} bolsillos
           </span>
         </summary>
-        <div className="space-y-3 bg-white/40 p-4 sm:p-6">
-          {walletsWithMovement.map((wallet) => {
+        <div className="divide-y divide-ledger-line py-2">
+          {walletsToDisplay.map((wallet) => {
             const budget = (walletBudgets ?? []).find((item) => item.wallet_id === wallet.id)
             const spent = summary.gastoByWallet.get(wallet.id) ?? 0
             const total = Number(budget?.total_budget ?? 0)
@@ -401,20 +351,20 @@ export default async function DashboardHomePage({
               >
                 <BudgetMetric label="Asignado" value={Number(budget?.assigned_amount ?? 0)} />
                 <BudgetMetric label="Sobrante" value={Number(budget?.rollover_amount ?? 0)} />
-                <BudgetMetric label="Saldo" value={available} positive />
+                <BudgetMetric label="Disponible del presupuesto" value={available} positive />
                 <BudgetMetric label="Ahorro neto" value={summary.savingsByWallet.get(wallet.id) ?? 0} />
                 <BudgetMetric label="Rendimientos" value={yieldAmount} positive />
               </BudgetCard>
             )
           })}
-          {walletsWithMovement.length === 0 && (
-            <p className="text-sm text-ledger-muted">No hay movimientos en bolsillos durante este periodo.</p>
+          {walletsToDisplay.length === 0 && (
+            <p className="py-4 text-sm text-ledger-muted">No hay bolsillos con presupuesto o movimientos para este periodo.</p>
           )}
         </div>
       </details>
 
-      <details className="border-t border-black/10 overflow-hidden">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 border-b border-black/10 bg-white p-5 [&::-webkit-details-marker]:hidden sm:p-6">
+      <details open className="border-t border-ledger-line overflow-hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 border-b border-ledger-line py-5 [&::-webkit-details-marker]:hidden sm:py-6">
           <div className="flex items-start gap-3">
             <span className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700" aria-hidden="true">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -431,16 +381,16 @@ export default async function DashboardHomePage({
             {(accounts?.length ?? 0) + foreignAccounts.length} activas
           </span>
         </summary>
-        <div className="bg-black/[0.015] p-4 sm:p-6">
+        <div className="py-4 sm:py-5">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <p className="text-xs text-ledger-muted">Cuentas con actividad priorizadas para el período seleccionado.</p>
+            <p className="text-xs text-ledger-muted">Cuentas COP con movimientos en {formatYearMonth(selectedPeriod)}.</p>
           </div>
           <span className="hidden rounded-full bg-ledger-green/10 px-3 py-1 text-xs font-medium text-ledger-green sm:inline-flex">
             {accountsWithMovement.length} con movimiento
           </span>
         </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="mt-2 divide-y divide-ledger-line">
           {accountsWithMovement.map((account) => {
             const accountSummary = summary.accountById.get(account.id)
             const rollover = accountSummary?.rollover ?? 0
@@ -451,8 +401,8 @@ export default async function DashboardHomePage({
               : 0
 
             return (
-              <div key={account.id} className="overflow-hidden rounded-2xl border border-black/10 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-                <div className="border-b border-black/5 bg-gradient-to-br from-ledger-green/10 via-white to-white p-5">
+              <article key={account.id} className="py-5">
+                <div className="pb-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ledger-green text-white shadow-sm" aria-hidden="true">
@@ -470,86 +420,42 @@ export default async function DashboardHomePage({
                       <p className={`text-xl font-semibold tracking-tight ${balance >= 0 ? 'text-ledger-green' : 'text-red-700'}`}>
                         {formatCOP(balance)}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-ledger-muted">{balance >= 0 ? 'Disponible' : 'Saldo negativo'}</p>
+                      <p className="mt-0.5 text-[11px] text-ledger-muted">{balance >= 0 ? 'Saldo registrado' : 'Saldo negativo'}</p>
                     </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 border-b border-black/5 p-4 text-xs">
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-ledger-line py-3 text-xs sm:grid-cols-4">
+                  <div><dt className="text-ledger-muted">Rendimiento estimado</dt><dd className="mt-1 font-medium text-ledger-green">{formatCOP(yieldAmount)}</dd></div>
+                  <div><dt className="text-ledger-muted">Disponible antes de salidas</dt><dd className="mt-1 font-medium text-ledger-text">{formatCOP(availableBeforeOutflow)}</dd></div>
+                  <div><dt className="text-ledger-muted">Salidas del periodo</dt><dd className="mt-1 font-medium text-ledger-text">{formatCOP(outflow)}</dd></div>
+                  <div><dt className="text-ledger-muted">Sobrante incluido</dt><dd className="mt-1 font-medium text-ledger-text">{formatCOP(rollover)}</dd></div>
+                </dl>
+                <div className="pt-4">
                   <div>
-                    <p className="text-ledger-muted">Rendimientos</p>
-                    <p className="mt-1 font-medium text-ledger-green">{formatCOP(yieldAmount)}</p>
-                  </div>
-                  <div>
-                    <p className="text-ledger-muted">Disponible antes de gastos</p>
-                    <p className="mt-1 font-medium text-ledger-text">{formatCOP(availableBeforeOutflow)}</p>
-                  </div>
-                </div>
-                <div className="p-5">
-                  <div className="grid grid-cols-2 gap-3">
-                    <AccountMetric label="Antes de gastos" value={availableBeforeOutflow} tone="green" />
-                    <AccountMetric label="Salidas" value={outflow} tone="red" />
-                  </div>
-                  <div className="mt-4">
                     <div className="flex items-center justify-between text-[11px] text-ledger-muted">
                       <span>Uso de entradas</span>
                       <span>{outflowPercent.toFixed(0)}%</span>
                     </div>
-                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-black/5">
-                      <div className={`h-full rounded-full ${balance < 0 ? 'bg-red-600' : 'bg-ledger-green'}`} style={{ width: `${outflowPercent}%` }} />
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-ledger-line" role="progressbar" aria-label={`Uso de entradas: ${account.name}`} aria-valuenow={outflowPercent} aria-valuemin={0} aria-valuemax={100}>
+                      <div className={`h-full rounded-full ${balance < 0 ? 'bg-red-700' : 'bg-ledger-green'}`} style={{ width: `${outflowPercent}%` }} />
                     </div>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-black/5 pt-3 text-xs">
-                    <span className="text-ledger-muted">Sobrante incluido</span>
-                    <span className="font-medium text-ledger-text">{formatCOP(rollover)}</span>
                   </div>
                 </div>
                 {(walletsByAccount.get(account.id) ?? []).length > 0 && (
-                  <details className="border-t border-black/10 bg-black/[0.015]">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-medium text-ledger-text [&::-webkit-details-marker]:hidden">
-                      <span>Bolsillos de {account.name}</span>
-                      <span className="text-xs font-normal text-ledger-muted">
-                        {(walletsByAccount.get(account.id) ?? []).length} registrados
-                      </span>
-                    </summary>
-                    <div className="space-y-3 border-t border-black/5 p-4">
-                      {(walletsByAccount.get(account.id) ?? [])
-                        .filter((wallet) => {
-                          const budget = (walletBudgets ?? []).find((item) => item.wallet_id === wallet.id)
-                          return summary.walletIdsWithMovement.has(wallet.id) || Number(budget?.total_budget ?? 0) > 0 || Number(budget?.rollover_amount ?? 0) > 0
-                        })
-                        .map((wallet) => {
-                          const budget = (walletBudgets ?? []).find((item) => item.wallet_id === wallet.id)
-                          const spent = summary.gastoByWallet.get(wallet.id) ?? 0
-                          const total = Number(budget?.total_budget ?? 0)
-                          const yieldAmount = summary.yieldByWallet.get(wallet.id) ?? 0
-                          return (
-                            <BudgetCard
-                              key={wallet.id}
-                              label={wallet.name}
-                              spent={spent}
-                              total={total}
-                              available={calculateAvailableBalance({ funded: total, spent, savingsNet: summary.savingsByWallet.get(wallet.id) ?? 0, transferIn: summary.transferByWallet.get(wallet.id) ?? 0, yieldAmount })}
-                              alertThreshold={budget?.alert_threshold_percent ? Number(budget.alert_threshold_percent) : undefined}
-                            >
-                              <BudgetMetric label="Asignado" value={Number(budget?.assigned_amount ?? 0)} />
-                              <BudgetMetric label="Sobrante" value={Number(budget?.rollover_amount ?? 0)} />
-                              <BudgetMetric label="Disponible" value={calculateAvailableBalance({ funded: total, spent, savingsNet: summary.savingsByWallet.get(wallet.id) ?? 0, transferIn: summary.transferByWallet.get(wallet.id) ?? 0, yieldAmount })} positive />
-                              <BudgetMetric label="Ahorro neto" value={summary.savingsByWallet.get(wallet.id) ?? 0} />
-                              <BudgetMetric label="Rendimientos" value={yieldAmount} positive />
-                            </BudgetCard>
-                          )
-                        })}
-                    </div>
-                  </details>
+                  <p className="mt-4 border-t border-ledger-line pt-3 text-xs">
+                    <a href="#wallet-overview" className="font-medium text-ledger-green underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ledger-green">
+                      Ver {walletsByAccount.get(account.id)?.length ?? 0} bolsillos de {account.name}
+                    </a>
+                  </p>
                 )}
-              </div>
+              </article>
             )
           })}
           {accountsWithMovement.length === 0 && (
-            <p className="text-sm text-ledger-muted">No hay cuentas activas para mostrar.</p>
+            <p className="py-4 text-sm text-ledger-muted">No hubo movimientos confirmados en cuentas COP durante este periodo.</p>
           )}
         </div>
-        {foreignAccounts.length > 0 && <div className="mt-6 border-t border-black/10 pt-5" aria-label="Cuentas multimoneda">
+        {foreignAccounts.length > 0 && <div className="mt-6 border-t border-ledger-line pt-5" aria-label="Cuentas multimoneda">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-ledger-text">Cuentas multimoneda</h3>
@@ -557,11 +463,11 @@ export default async function DashboardHomePage({
             </div>
             <Link href="/cuentas" className="text-xs font-medium text-ledger-green underline underline-offset-2">Administrar cuentas</Link>
           </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-4 divide-y divide-ledger-line border-y border-ledger-line">
             {foreignAccounts.map((account) => {
               const balance = foreignSummaries.get(account.currency_code)?.accountById.get(account.id)?.balance ?? 0
               const rate = foreignCopRates[account.currency_code]
-              return <article key={account.id} className="rounded-xl border border-sky-200/80 bg-white p-4 shadow-sm">
+              return <article key={account.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-8">
                 <div className="flex items-start justify-between gap-3">
                   <h4 className="text-sm font-semibold text-ledger-text">{account.name}</h4>
                   <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-800">{account.currency_code}</span>
@@ -608,20 +514,11 @@ export default async function DashboardHomePage({
   )
 }
 
-function SummaryStat({ label, value, emphasize = false }: { label: string; value: number; emphasize?: boolean }) {
+function SummaryStat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="bg-white px-4 py-4 sm:px-5">
-      <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ledger-muted">{label}</p>
-      <p className={`mt-2 text-lg font-semibold tracking-tight ${emphasize ? 'text-ledger-green' : 'text-ledger-text'}`}>{formatCOP(value)}</p>
-    </div>
-  )
-}
-
-function AccountMetric({ label, value, tone }: { label: string; value: number; tone: 'green' | 'red' }) {
-  return (
-    <div className={`rounded-xl border px-3 py-2.5 ${tone === 'green' ? 'border-ledger-green/15 bg-ledger-green/5' : 'border-red-200/70 bg-red-50/60'}`}>
-      <p className="text-[11px] text-ledger-muted">{label}</p>
-      <p className={`mt-1 text-sm font-semibold ${tone === 'green' ? 'text-ledger-green' : 'text-red-700'}`}>{formatCOP(value)}</p>
+    <div className="min-w-0">
+      <dt className="text-xs leading-5 text-white/75">{label}</dt>
+      <dd className="mt-1 break-words text-base font-semibold tabular-nums tracking-tight text-white sm:text-lg">{formatCOP(value)}</dd>
     </div>
   )
 }
@@ -629,51 +526,46 @@ function AccountMetric({ label, value, tone }: { label: string; value: number; t
 function BudgetCard({ label, sublabel, spent, total, available, alertThreshold, children }: {
   label: string; sublabel?: string; spent: number; total: number; available: number; alertThreshold?: number; children?: ReactNode
 }) {
-  const percent = total > 0 ? Math.min((spent / total) * 100, 100) : 0
-  const isOverThreshold = alertThreshold !== undefined && total > 0 && (spent / total) * 100 >= alertThreshold
-  const remaining = available
-  const isOverBudget = remaining < 0
+  const rawPercent = total > 0 ? (spent / total) * 100 : 0
+  const percent = Math.min(Math.max(rawPercent, 0), 100)
+  const isOverThreshold = alertThreshold !== undefined && total > 0 && rawPercent >= alertThreshold
+  const isOverBudget = available < 0
+  const tone = isOverBudget ? 'bg-red-700' : isOverThreshold ? 'bg-amber-600' : 'bg-ledger-green'
 
   return (
-    <div className="surface-card p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
+    <article className="py-4 sm:py-5">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.9fr)_auto] sm:items-center sm:gap-6">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${isOverBudget ? 'bg-red-600' : isOverThreshold ? 'bg-amber-500' : 'bg-ledger-green'}`} aria-hidden="true" />
-            <p className="text-sm font-semibold leading-5 text-ledger-text">{label}</p>
+            <span className={`h-2 w-2 shrink-0 rounded-full ${tone}`} aria-hidden="true" />
+            <p className="truncate text-sm font-semibold leading-5 text-ledger-text">{label}</p>
           </div>
-          {sublabel && <p className="mt-1 text-xs text-ledger-muted">Cuenta: {sublabel}</p>}
-          <p className="mt-1 text-xs text-ledger-muted">{percent.toFixed(0)}% utilizado</p>
+          {sublabel && <p className="mt-1 pl-4 text-xs text-ledger-muted">Cuenta: {sublabel}</p>}
+          <p className="mt-1 pl-4 text-xs text-ledger-muted">{rawPercent.toFixed(0)}% usado</p>
         </div>
-        <div className="text-right">
-          <p className={`text-base font-semibold ${isOverBudget ? 'text-red-700' : 'text-ledger-green'}`}>
-            {formatCOP(remaining)}
-          </p>
-          <p className="text-[11px] uppercase tracking-[0.1em] text-ledger-muted">disponible</p>
+        <div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-ledger-line" role="progressbar" aria-label={`Presupuesto usado: ${label}`} aria-valuenow={Math.min(Math.max(rawPercent, 0), 100)} aria-valuemin={0} aria-valuemax={100}>
+            <div className={`h-full ${tone}`} style={{ width: `${percent}%` }} />
+          </div>
+          <p className="mt-1.5 text-xs text-ledger-muted">{formatCOP(spent)} de {formatCOP(total)}</p>
+        </div>
+        <div className="sm:min-w-36 sm:text-right">
+          <p className="text-[11px] text-ledger-muted">Disponible del presupuesto</p>
+          <p className={`mt-0.5 text-base font-semibold tabular-nums ${isOverBudget ? 'text-red-700' : 'text-ledger-green'}`}>{formatCOP(available)}</p>
         </div>
       </div>
-      <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-black/5">
-        <div
-          className={`h-full rounded-full ${isOverBudget ? 'bg-red-700' : isOverThreshold ? 'bg-amber-500' : 'bg-ledger-green'}`}
-          style={{ width: `${percent}%` }}
-        />
-      </div>
-      <div className="mt-3 flex items-center justify-between text-xs">
-        <span className="text-ledger-muted">Utilizado <strong className="text-ledger-text">{formatCOP(spent)}</strong></span>
-        <span className="text-ledger-muted">Total <strong className="text-ledger-text">{formatCOP(total)}</strong></span>
-      </div>
-      {children && <div className="mt-4 grid grid-cols-2 gap-2 border-t border-black/5 pt-4 xl:grid-cols-4">{children}</div>}
-      {isOverBudget && <p className="mt-3 text-xs text-red-700">Presupuesto superado.</p>}
-      {isOverThreshold && !isOverBudget && <p className="mt-3 text-xs text-amber-700">Alcanzaste el umbral del {alertThreshold}%.</p>}
-    </div>
+      {children && <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-2 border-t border-ledger-line pt-3 sm:grid-cols-4">{children}</dl>}
+      {isOverBudget && <p className="mt-3 text-xs font-medium text-red-700">Presupuesto superado.</p>}
+      {isOverThreshold && !isOverBudget && <p className="mt-3 text-xs font-medium text-amber-800">Alcanzaste el umbral del {alertThreshold}%.</p>}
+    </article>
   )
 }
 
 function BudgetMetric({ label, value, positive = false }: { label: string; value: number; positive?: boolean }) {
   return (
-    <div className="min-w-0 rounded-xl border border-black/[0.05] bg-ledger-paper/70 px-2.5 py-2 text-xs">
-      <p className="whitespace-nowrap text-[10px] leading-4 text-ledger-muted sm:text-[11px]">{label}</p>
-      <p className={`mt-1 break-words font-medium ${positive ? 'text-ledger-green' : 'text-ledger-text'}`}>{formatCOP(value)}</p>
+    <div className="min-w-0">
+      <dt className="text-xs text-ledger-muted">{label}</dt>
+      <dd className={`mt-1 break-words text-sm font-medium tabular-nums ${positive ? 'text-ledger-green' : 'text-ledger-text'}`}>{formatCOP(value)}</dd>
     </div>
   )
 }

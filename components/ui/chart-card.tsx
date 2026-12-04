@@ -10,7 +10,7 @@ type ChartCardProps = {
   variant?: 'bars' | 'donut'
 }
 
-const categoryColors = ['#286344', '#d18a3f', '#527f98', '#a85f48', '#7d6b9d', '#71916b', '#b76c7b', '#65706a']
+const categoryColors = ['#286344', '#a6682e', '#52776d', '#9a5847', '#59657d', '#81945d', '#9a6d7a', '#53645b']
 
 function formatCOP(value: number) {
   return value.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })
@@ -25,7 +25,7 @@ export default function ChartCard({ title, description, data, variant = 'bars' }
   const isDonut = variant === 'donut'
 
   return (
-    <article className={`min-w-0 rounded-2xl border border-ledger-line bg-white p-5 sm:p-6 ${isDonut ? 'lg:col-span-5' : 'lg:col-span-7'}`}>
+    <article className={`min-w-0 bg-transparent ${isDonut ? 'lg:border-l lg:border-ledger-line lg:pl-7' : 'lg:pr-7'}`}>
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="text-base font-semibold text-ledger-text">{title}</h3>
