@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { calculateDailyYield } from '@/lib/yield-calculation'
 import { todayInBogota } from '@/lib/date-utils'
 import { applyTransferDelta } from '@/lib/finance/transfer'
+import { calculateAvailableBalance } from '@/lib/finance/available'
 
 type DashboardClient = Awaited<ReturnType<typeof createClient>>
 
@@ -14,6 +15,7 @@ type Totals = {
 }
 
 type AccountSummary = Totals & {
+  savingsNet: number
   outflow: number
   transferIn: number
   transferOut: number
@@ -44,7 +46,7 @@ function emptyTotals(): Totals {
 }
 
 function emptyAccountSummary(): AccountSummary {
-  return { ...emptyTotals(), outflow: 0, transferIn: 0, transferOut: 0, rollover: 0, balance: 0, yield: 0 }
+  return { ...emptyTotals(), savingsNet: 0, outflow: 0, transferIn: 0, transferOut: 0, rollover: 0, balance: 0, yield: 0 }
 }
 
 export async function getMonthSummary(supabase: DashboardClient, monthStart: string, currencyCode = 'COP') {
@@ -102,6 +104,7 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
   const ahorroIngresoByCategory = new Map<string, number>()
   const ahorroRetiroByCategory = new Map<string, number>()
   const gastoByWallet = new Map<string, number>()
+  const savingsByWallet = new Map<string, number>()
   const transferByWallet = new Map<string, number>()
   const balanceByWallet = new Map<string, number>()
   const walletIdsWithMovement = new Set<string>()
@@ -122,7 +125,13 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
       if (Number(budget.rollover_amount) > 0) walletIdsWithMovement.add(budget.wallet_id)
     }
     rolloverTotal += Number(budget.rollover_amount)
-    accountSummary.balance = accountSummary.ingreso + accountSummary.rollover + accountSummary.transferIn - accountSummary.outflow - accountSummary.transferOut
+    accountSummary.balance = calculateAvailableBalance({
+      funded: accountSummary.ingreso + accountSummary.rollover,
+      spent: accountSummary.outflow,
+      savingsNet: accountSummary.savingsNet,
+      transferIn: accountSummary.transferIn,
+      transferOut: accountSummary.transferOut,
+    })
     accountById.set(accountId, accountSummary)
   }
 
@@ -149,8 +158,7 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
       case 'Ahorro': {
         const savingsAmount = t.savings_operation === 'retiro' ? -amount : amount
         accountSummary.ahorro += savingsAmount
-        if (t.savings_operation === 'retiro') accountSummary.outflow += amount
-        else accountSummary.ingreso += amount
+        accountSummary.savingsNet += savingsAmount
         break
       }
       case 'Inversion': accountSummary.inversion += amount; accountSummary.outflow += amount; break
@@ -162,13 +170,25 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
         ? accountSummary
         : accountById.get(t.destination_account_id) ?? emptyAccountSummary()
       destinationSummary.transferIn += destinationAmount
-      destinationSummary.balance = destinationSummary.ingreso + destinationSummary.rollover + destinationSummary.transferIn - destinationSummary.outflow - destinationSummary.transferOut
+      destinationSummary.balance = calculateAvailableBalance({
+        funded: destinationSummary.ingreso + destinationSummary.rollover,
+        spent: destinationSummary.outflow,
+        savingsNet: destinationSummary.savingsNet,
+        transferIn: destinationSummary.transferIn,
+        transferOut: destinationSummary.transferOut,
+      })
       accountById.set(t.destination_account_id, destinationSummary)
     }
 
     if (sourceIncluded) {
       if (t.type === 'Transferencia' && t.destination_account_id) accountSummary.transferOut += amount
-      accountSummary.balance = accountSummary.ingreso + accountSummary.rollover + accountSummary.transferIn - accountSummary.outflow - accountSummary.transferOut
+      accountSummary.balance = calculateAvailableBalance({
+        funded: accountSummary.ingreso + accountSummary.rollover,
+        spent: accountSummary.outflow,
+        savingsNet: accountSummary.savingsNet,
+        transferIn: accountSummary.transferIn,
+        transferOut: accountSummary.transferOut,
+      })
       accountById.set(t.account_id, accountSummary)
     }
 
@@ -197,6 +217,10 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
     }
     if (sourceIncluded && t.wallet_id) {
       walletIdsWithMovement.add(t.wallet_id)
+      if (t.type === 'Ahorro') {
+        const savingsMovement = t.savings_operation === 'retiro' ? -amount : amount
+        savingsByWallet.set(t.wallet_id, (savingsByWallet.get(t.wallet_id) ?? 0) + savingsMovement)
+      }
       const walletMovement = t.type === 'Ingreso' || (t.type === 'Ahorro' && t.savings_operation === 'ingreso')
         ? amount
         : t.type === 'Gasto' || t.type === 'Inversion' || (t.type === 'Ahorro' && t.savings_operation === 'retiro')
@@ -273,7 +297,7 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
   const totalYield = [...Array.from(yieldByWallet.values()), ...Array.from(yieldByAccount.values())].reduce((sum, value) => sum + value, 0)
   const netTransfers = Array.from(accountById.values()).reduce((net, account) => net + account.transferIn - account.transferOut, 0)
   const balance = totals.ingreso + totals.ahorro + rolloverTotal + totalYield - totals.gasto - totals.inversion + netTransfers
-  return { totals, rolloverTotal, totalYield, yieldByWallet, yieldByAccount, balance, balanceByWallet, walletIdsWithMovement, gastoByCategory, gastoNormalByCategory, ahorroIngresoByCategory, ahorroRetiroByCategory, gastoByWallet, transferByWallet, accountById }
+  return { totals, rolloverTotal, totalYield, yieldByWallet, yieldByAccount, balance, balanceByWallet, walletIdsWithMovement, gastoByCategory, gastoNormalByCategory, ahorroIngresoByCategory, ahorroRetiroByCategory, gastoByWallet, savingsByWallet, transferByWallet, accountById }
 }
 
 export async function getPendingReviewCount(supabase: DashboardClient) {

@@ -1148,6 +1148,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_monthly_rollovers: { Args: { p_rollovers: Json; p_source_month: string; p_target_month: string }; Returns: undefined }
+      assign_rollover_category: { Args: { p_category_id: string; p_review_id: string }; Returns: undefined }
       prepare_account_deletion: { Args: { p_user_id: string }; Returns: undefined }
       consume_ocr_quota: { Args: Record<PropertyKey, never>; Returns: boolean }
       accept_current_documents: { Args: never; Returns: undefined }

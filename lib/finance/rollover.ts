@@ -1,17 +1,14 @@
+import { calculateAvailableBalance, type AvailableBalanceInput } from './available.ts'
+
+export type RolloverInput = AvailableBalanceInput
+
 export function positiveRollover({
   funded,
   spent,
-  savingsNet,
+  savingsNet = 0,
   transferIn,
   transferOut,
   yieldAmount = 0,
-}: {
-  funded: number
-  spent: number
-  savingsNet: number
-  transferIn: number
-  transferOut: number
-  yieldAmount?: number
-}): number {
-  return Math.max(funded - spent + savingsNet + transferIn - transferOut + yieldAmount, 0)
+}: RolloverInput): number {
+  return Math.max(calculateAvailableBalance({ funded, spent, savingsNet, transferIn, transferOut, yieldAmount }), 0)
 }

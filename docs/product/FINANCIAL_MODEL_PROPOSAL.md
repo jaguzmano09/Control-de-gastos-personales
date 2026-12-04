@@ -1,6 +1,6 @@
 ﻿# Financial glossary and proposed model
 
-Status: Core semantics below are owner-confirmed for P2. This document is a product accounting design, not financial advice or a migration. The owner-confirmed destination/category/dashboard display aggregation (D17) has been implemented without rewriting stored personal records. Monthly rollover now includes estimated yield and confirmed net transfers to match the displayed positive available balance; historical ledgers, opening-balance history, and yield-principal policy still require reconciliation.
+Status: Core semantics below are owner-confirmed for P2. This document is a product accounting design, not financial advice or a migration. The owner-confirmed destination/category/dashboard display aggregation (D17) has been implemented without rewriting stored personal records. Monthly rollover now uses one shared available-balance formula across location, category, dashboard, and close calculations; it includes confirmed movements and estimated yield, resolves categories from locations, and atomically updates period budgets, reviews, and category mirrors. Historical ledgers, opening-balance history, and yield-principal policy still require reconciliation.
 
 Some current calculations still conflict with the owner-confirmed semantics below. P2 must reconcile the ledger and yield calculations with those rules and existing personal records before changing persisted calculations.
 

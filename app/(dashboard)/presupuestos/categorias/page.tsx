@@ -64,7 +64,7 @@ export default async function PresupuestoCategoriasPage({
           const assigned = allocation?.assigned ?? 0
           const rollover = allocation?.rollover ?? 0
           const totalBudget = allocation?.budget ?? 0
-          const movement = (allocation?.transferMovement ?? 0) + (allocation?.yieldAmount ?? 0)
+          const movement = (allocation?.savingsNet ?? 0) + (allocation?.transferMovement ?? 0) + (allocation?.yieldAmount ?? 0)
           const spent = allocation?.spent ?? 0
           const remaining = allocation?.available ?? 0
           const threshold = budget?.alert_threshold_percent ? Number(budget.alert_threshold_percent) : undefined
@@ -88,7 +88,7 @@ export default async function PresupuestoCategoriasPage({
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-ledger-muted">Balance de movimientos</span>
                   <span className={isOverBudget ? 'font-medium text-red-700' : isOverThreshold ? 'font-medium text-amber-700' : 'font-medium text-ledger-text'}>
-                  Transferencias + rendimiento: {formatMoney(movement, currency)}
+                  Movimientos de ahorro, transferencias y rendimiento: {formatMoney(movement, currency)}
                   </span>
                 </div>
                 <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-ledger-line/60">
@@ -97,10 +97,11 @@ export default async function PresupuestoCategoriasPage({
                     style={{ width: `${percent}%` }}
                   />
                 </div>
-                <div className="mt-5 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 xl:grid-cols-6">
+                <div className="mt-5 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 xl:grid-cols-7">
                 <Metric label="Presupuesto" value={assigned} currency={currency} />
                 <Metric label="Sobrante" value={rollover} currency={currency} />
                 <Metric label="Gastos" value={spent} currency={currency} />
+                <Metric label="Ahorro neto" value={allocation?.savingsNet ?? 0} currency={currency} />
                 <Metric label="Transferencias netas" value={allocation?.transferMovement ?? 0} currency={currency} />
                 <Metric label="Rendimiento estimado" value={allocation?.yieldAmount ?? 0} positive currency={currency} />
                 <Metric label="Disponible" value={remaining} positive={remaining >= 0} negative={remaining < 0} currency={currency} />

@@ -1,10 +1,12 @@
 import type { createClient } from '@/lib/supabase/server'
+import { calculateAvailableBalance } from '@/lib/finance/available'
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>
 
 type MonthSummary = {
-  accountById: Map<string, { gasto: number; transferIn: number; transferOut: number }>
+  accountById: Map<string, { gasto: number; savingsNet: number; transferIn: number; transferOut: number }>
   gastoByWallet: Map<string, number>
+  savingsByWallet: Map<string, number>
   transferByWallet: Map<string, number>
   yieldByWallet: Map<string, number>
   yieldByAccount: Map<string, number>
@@ -15,6 +17,7 @@ export type CategoryLocationBudget = {
   rollover: number
   budget: number
   spent: number
+  savingsNet: number
   transferMovement: number
   yieldAmount: number
   available: number
@@ -49,6 +52,7 @@ export async function getCategoryLocationBudgets(
     categoryId: string | null,
     key: string,
     spent: number,
+    savingsNet: number,
     transferMovement: number,
     yieldAmount: number,
   ) => {
@@ -58,15 +62,22 @@ export async function getCategoryLocationBudgets(
     const rollover = Number(budget?.rollover_amount ?? 0)
     const total = Number(budget?.total_budget ?? assigned + rollover)
     const current = byCategory.get(categoryId) ?? {
-      assigned: 0, rollover: 0, budget: 0, spent: 0, transferMovement: 0, yieldAmount: 0, available: 0, locations: 0,
+      assigned: 0, rollover: 0, budget: 0, spent: 0, savingsNet: 0, transferMovement: 0, yieldAmount: 0, available: 0, locations: 0,
     }
     current.assigned += assigned
     current.rollover += rollover
     current.budget += total
     current.spent += spent
+    current.savingsNet += savingsNet
     current.transferMovement += transferMovement
     current.yieldAmount += yieldAmount
-    current.available += total - spent + transferMovement + yieldAmount
+    current.available += calculateAvailableBalance({
+      funded: total,
+      spent,
+      savingsNet,
+      transferIn: transferMovement,
+      yieldAmount,
+    })
     current.locations += 1
     byCategory.set(categoryId, current)
   }
@@ -78,6 +89,7 @@ export async function getCategoryLocationBudgets(
       account.category_id,
       `account:${account.id}`,
       accountSummary?.gasto ?? 0,
+      accountSummary?.savingsNet ?? 0,
       (accountSummary?.transferIn ?? 0) - (accountSummary?.transferOut ?? 0),
       summary.yieldByAccount.get(account.id) ?? 0,
     )
@@ -89,6 +101,7 @@ export async function getCategoryLocationBudgets(
       wallet.category_id,
       `wallet:${wallet.id}`,
       summary.gastoByWallet.get(wallet.id) ?? 0,
+      summary.savingsByWallet.get(wallet.id) ?? 0,
       summary.transferByWallet.get(wallet.id) ?? 0,
       summary.yieldByWallet.get(wallet.id) ?? 0,
     )

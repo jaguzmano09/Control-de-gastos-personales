@@ -14,6 +14,7 @@ import { currentYearMonth, yearMonthToDate } from '@/lib/date-utils'
 import { MonthSelector } from '@/components/MonthSelector'
 import { updateWalletBudgetThreshold } from '@/lib/actions/budgets'
 import { formatMoney } from '@/lib/finance/currency'
+import { calculateAvailableBalance } from '@/lib/finance/available'
 import { AccountCreator } from './AccountCreator'
 
 const inputClass = 'input mt-1 w-full'
@@ -151,7 +152,7 @@ export default async function CuentasPage({
                   <p className="mt-1 text-xs text-ledger-muted">
                     {account.has_wallets ? 'El saldo se organiza por bolsillos' : 'El saldo pertenece directamente a esta cuenta'}
                   </p>
-                  {!account.has_wallets && <LocationSummary status={statusByTarget.get(`account:${account.id}`)} budget={budgetByTarget.get(`account:${account.id}`)} locationId={account.id} spent={summaryByCurrency.get(account.currency_code)?.accountById.get(account.id)?.gasto ?? 0} transferMovement={(summaryByCurrency.get(account.currency_code)?.accountById.get(account.id)?.transferIn ?? 0) - (summaryByCurrency.get(account.currency_code)?.accountById.get(account.id)?.transferOut ?? 0)} yieldAmount={summaryByCurrency.get(account.currency_code)?.yieldByAccount.get(account.id) ?? 0} periodMonth={periodMonth} isActive={account.is_active} currencyCode={account.currency_code} />}
+                  {!account.has_wallets && <LocationSummary status={statusByTarget.get(`account:${account.id}`)} budget={budgetByTarget.get(`account:${account.id}`)} locationId={account.id} spent={summaryByCurrency.get(account.currency_code)?.accountById.get(account.id)?.gasto ?? 0} savingsNet={summaryByCurrency.get(account.currency_code)?.accountById.get(account.id)?.savingsNet ?? 0} transferMovement={(summaryByCurrency.get(account.currency_code)?.accountById.get(account.id)?.transferIn ?? 0) - (summaryByCurrency.get(account.currency_code)?.accountById.get(account.id)?.transferOut ?? 0)} yieldAmount={summaryByCurrency.get(account.currency_code)?.yieldByAccount.get(account.id) ?? 0} periodMonth={periodMonth} isActive={account.is_active} currencyCode={account.currency_code} />}
                 </div>
               </div>
               <form action={toggleAccountActive}>
@@ -198,7 +199,7 @@ export default async function CuentasPage({
                           config={config}
                           rates={config ? ratesByConfig.get(config.id) ?? [] : []}
                         />
-                        <LocationSummary status={statusByTarget.get(`wallet:${wallet.id}`)} budget={budgetByTarget.get(`wallet:${wallet.id}`)} locationId={wallet.id} walletId={wallet.id} spent={summaryByCurrency.get(account.currency_code)?.gastoByWallet.get(wallet.id) ?? 0} transferMovement={summaryByCurrency.get(account.currency_code)?.transferByWallet.get(wallet.id) ?? 0} yieldAmount={summaryByCurrency.get(account.currency_code)?.yieldByWallet.get(wallet.id) ?? 0} periodMonth={periodMonth} isActive={wallet.is_active} currencyCode={account.currency_code} />
+                        <LocationSummary status={statusByTarget.get(`wallet:${wallet.id}`)} budget={budgetByTarget.get(`wallet:${wallet.id}`)} locationId={wallet.id} walletId={wallet.id} spent={summaryByCurrency.get(account.currency_code)?.gastoByWallet.get(wallet.id) ?? 0} savingsNet={summaryByCurrency.get(account.currency_code)?.savingsByWallet.get(wallet.id) ?? 0} transferMovement={summaryByCurrency.get(account.currency_code)?.transferByWallet.get(wallet.id) ?? 0} yieldAmount={summaryByCurrency.get(account.currency_code)?.yieldByWallet.get(wallet.id) ?? 0} periodMonth={periodMonth} isActive={wallet.is_active} currencyCode={account.currency_code} />
                       </li>
                     )
                   })}
@@ -236,6 +237,7 @@ function LocationSummary({
   locationId,
   walletId,
   spent,
+  savingsNet,
   transferMovement,
   yieldAmount,
   periodMonth,
@@ -247,6 +249,7 @@ function LocationSummary({
   locationId: string
   walletId?: string
   spent: number
+  savingsNet: number
   transferMovement: number
   yieldAmount: number
   periodMonth: string
@@ -256,7 +259,7 @@ function LocationSummary({
   const assigned = Number(budget?.assigned_amount ?? 0)
   const rollover = Number(budget?.rollover_amount ?? 0)
   const total = Number(budget?.total_budget ?? assigned + rollover)
-  const available = total - spent + transferMovement + yieldAmount
+  const available = calculateAvailableBalance({ funded: total, spent, savingsNet, transferIn: transferMovement, yieldAmount })
   const threshold = budget?.alert_threshold_percent === null || budget?.alert_threshold_percent === undefined
     ? undefined
     : Number(budget.alert_threshold_percent)
@@ -281,9 +284,10 @@ function LocationSummary({
         <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${state.classes}`}>{state.label}</span>
       </div>
 
-      <dl className="grid grid-cols-2 divide-x divide-y divide-black/[0.06] sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
+      <dl className="grid grid-cols-2 divide-x divide-y divide-black/[0.06] sm:grid-cols-3 lg:grid-cols-7 lg:divide-y-0">
         <SummaryMetric label="Presupuesto" value={total} currencyCode={currencyCode} />
         <SummaryMetric label="Gastado" value={spent} currencyCode={currencyCode} />
+        <SummaryMetric label="Ahorro neto" value={savingsNet} currencyCode={currencyCode} />
         <SummaryMetric label="Transferencias" value={transferMovement} currencyCode={currencyCode} />
         <SummaryMetric label="Rendimiento estimado" value={yieldAmount} currencyCode={currencyCode} />
         <SummaryMetric label="Disponible" value={available} emphasized currencyCode={currencyCode} />
