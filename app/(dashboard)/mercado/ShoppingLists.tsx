@@ -141,7 +141,7 @@ export function ShoppingLists({
         return (
           <section key={list.id} className="panel overflow-hidden">
             <div className="flex items-center gap-2 p-4">
-              <input type="checkbox" checked={selectedForPurchase.has(list.id)} onChange={() => setSelectedForPurchase((current) => { const next = new Set(current); next.has(list.id) ? next.delete(list.id) : next.add(list.id); return next })} aria-label={`Incluir ${list.name} en compra consolidada`} />
+              <input type="checkbox" checked={selectedForPurchase.has(list.id)} onChange={() => setSelectedForPurchase((current) => { const next = new Set(current); if (next.has(list.id)) next.delete(list.id); else next.add(list.id); return next })} aria-label={`Incluir ${list.name} en compra consolidada`} />
               <button type="button" onClick={() => setOpen(isOpen ? null : list.id)} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center justify-between text-left">
                 <span><span className="font-serif text-xl">{list.name}</span><span className="ml-3 text-xs text-ledger-muted">{store ?? 'Sin tienda'} · {list.status}</span></span>
                 <span className="text-ledger-muted" aria-hidden="true">{isOpen ? '−' : '+'}</span>

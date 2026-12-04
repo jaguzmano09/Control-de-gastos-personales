@@ -8,7 +8,6 @@ import { getDashboardAccountAmounts } from '@/lib/finance/dashboard-account'
 import { getDailyCopReferenceRates } from '@/lib/finance/exchange-rates'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { navigate } from 'next/navigation'
 import ChartCard from '@/components/ui/chart-card'
 
 function periodToMonthStart(period?: string) {
@@ -181,6 +180,12 @@ export default async function DashboardHomePage({
           <button type="submit" className="btn btn-primary">Aplicar</button>
           <Link href="/" className="btn btn-secondary">Mes actual</Link>
         </form>
+          <Link
+            href={`/transacciones?period=${selectedPeriod}`}
+            className="btn btn-primary mt-3"
+          >
+            Registrar movimiento
+          </Link>
       </header>
 
       <section aria-label="Balance y movimientos del periodo" className="origin-dashboard__overview overflow-hidden">
