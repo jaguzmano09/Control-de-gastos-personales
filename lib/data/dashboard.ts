@@ -3,6 +3,7 @@ import { calculateDailyYield } from '@/lib/yield-calculation'
 import { todayInBogota } from '@/lib/date-utils'
 import { applyTransferDelta } from '@/lib/finance/transfer'
 import { calculateAvailableBalance } from '@/lib/finance/available'
+import { summarizeDashboardExpenses } from '@/lib/data/dashboard-charts'
 
 type DashboardClient = Awaited<ReturnType<typeof createClient>>
 
@@ -297,7 +298,8 @@ export async function getMonthSummary(supabase: DashboardClient, monthStart: str
   const totalYield = [...Array.from(yieldByWallet.values()), ...Array.from(yieldByAccount.values())].reduce((sum, value) => sum + value, 0)
   const netTransfers = Array.from(accountById.values()).reduce((net, account) => net + account.transferIn - account.transferOut, 0)
   const balance = totals.ingreso + totals.ahorro + rolloverTotal + totalYield - totals.gasto - totals.inversion + netTransfers
-  return { totals, rolloverTotal, totalYield, yieldByWallet, yieldByAccount, balance, balanceByWallet, walletIdsWithMovement, gastoByCategory, gastoNormalByCategory, ahorroIngresoByCategory, ahorroRetiroByCategory, gastoByWallet, savingsByWallet, transferByWallet, accountById }
+  const expenseCharts = summarizeDashboardExpenses(transactions, new Set((accounts ?? []).filter((account) => account.currency_code === currencyCode).map((account) => account.id)))
+  return { totals, rolloverTotal, totalYield, yieldByWallet, yieldByAccount, balance, balanceByWallet, walletIdsWithMovement, gastoByCategory, gastoNormalByCategory, ahorroIngresoByCategory, ahorroRetiroByCategory, gastoByWallet, savingsByWallet, transferByWallet, accountById, expenseCharts }
 }
 
 export async function getPendingReviewCount(supabase: DashboardClient) {

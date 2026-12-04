@@ -6,6 +6,7 @@ import { formatMoney } from '@/lib/finance/currency'
 import { getDailyCopReferenceRates } from '@/lib/finance/exchange-rates'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
+import ChartCard from '@/components/ui/chart-card'
 
 function periodToMonthStart(period?: string) {
   if (!period?.match(/^\d{4}-(0[1-9]|1[0-2])$/)) return `${currentYearMonth()}-01`
@@ -71,6 +72,8 @@ export default async function DashboardHomePage({
   const categoryBudgetById = new Map((categoryBudgets ?? []).map((budget) => [budget.category_id, budget]))
 
   const categoryNameById = new Map((categories ?? []).map((c) => [c.id, c.name]))
+  const dailyExpenses = Array.from(summary.expenseCharts.daily, ([date, value]) => ({ name: date.slice(8, 10), value })).sort((a, b) => a.name.localeCompare(b.name))
+  const categoryExpenses = Array.from(summary.expenseCharts.categories, ([id, value]) => ({ name: categoryNameById.get(id) ?? 'Sin categoría', value })).sort((a, b) => b.value - a.value)
   const walletsByAccount = new Map<string, DashboardWallet[]>()
   for (const wallet of wallets ?? []) {
     const list = walletsByAccount.get(wallet.account_id) ?? []
@@ -257,6 +260,15 @@ export default async function DashboardHomePage({
             <SummaryStat label="Gastos" value={summary.totals.gasto} />
             <SummaryStat label="Ahorro" value={summary.totals.ahorro} />
           </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="expense-charts-title">
+        <h2 id="expense-charts-title" className="font-serif text-2xl text-ledger-text">Tus gastos en perspectiva</h2>
+        <p className="mt-1 text-sm text-ledger-muted">Movimientos confirmados en COP del periodo seleccionado.</p>
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <ChartCard title="Gastos por día" description="Días con gastos registrados." data={dailyExpenses} />
+          <ChartCard title="Gastos por categoría" description="Distribución de los gastos registrados." data={categoryExpenses} />
         </div>
       </section>
 
