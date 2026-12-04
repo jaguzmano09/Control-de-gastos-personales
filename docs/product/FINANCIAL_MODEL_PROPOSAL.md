@@ -102,6 +102,40 @@ These are synthetic examples and proposed acceptance cases, not assertions that 
 | Extract a COP 20,000 receipt as pending | Recorded totals unchanged until confirmation |
 | Calculate COP 300 estimated interest, then record its actual payment | Actual balance includes the paid amount once; estimate remains separately identified/reconciled |
 
+## Dashboard semantic inspection — 2026-12-04
+
+Evidence: static inspection of `lib/data/dashboard.ts`, `lib/data/category-location-budgets.ts`, `lib/finance/available.ts`, `lib/finance/dashboard-account.ts`, and `app/(dashboard)/page.tsx`. No personal records, production balances, database policies, or rendered authenticated flows were verified. This inspection does not change calculations or resolve historical accounting decisions.
+
+### Current figure contract
+
+| Visible concept | Current source and meaning | Presentation constraint |
+|---|---|---|
+| Period balance | `getMonthSummary().balance`: income + legacy net savings + budget rollover + estimated yield - expenses - investments + net transfers for the requested currency | Not a verified cumulative cash balance or simply income minus spending. Disclose the estimate and period basis before promoting it as the main figure. |
+| Income / expenses | Confirmed transaction amounts for the selected interval and source account currency | Label the period and currency; do not include pending imports. |
+| Previous balance | Sum of monthly location-budget `rollover_amount` values | It is carried budget availability, not independently verified prior bank cash. Preserve signed deficits. |
+| Savings | Legacy `Ahorro` rows, with withdrawals subtracted | Not the sum of purpose-named pockets or current savings goals. Do not present it as the approved transfer-based savings model. |
+| Estimated yield | Daily calculations for active location yield configurations, already included in the period balance | Identify as estimated; adding the displayed estimate to the headline again would double-count it. |
+| Category budget | Sum of location `total_budget` values, falling back to assigned + rollover; grouped by the location's assigned category | Allocation is not a second pool of money and must not be added to account balances. |
+| Category availability | Location budget - spending + legacy net savings + net transfers + estimated yield, aggregated by category | Distinguish this from cash held. Current category spending uses expenses, while the period headline also subtracts investment outflows; equality is not established by this review. |
+| Account balance | Period account summary including rollover, movements, transfers, and estimated yield | Current UI wording “Saldo registrado” and “dinero registrado” overstates separation from estimates. A display-only fix must not claim a reconciled historical cash balance. |
+| Account availability percentage | Balance divided by balance + expense/investment outflow, when the denominator is positive | Not percentage of a configured budget. A zero denominator currently produces 0%, so the low-availability alert needs a meaningful-base guard before being interpreted as a financial warning. |
+| Account counts | Active-account total includes all currencies; movement and inactivity counts use active COP accounts | Align scopes or explicitly label each currency scope; do not imply the counts partition the all-currency total. |
+| Pending reviews | Pending-review and duplicate transactions across all periods | Do not imply the count is filtered by the selected month or that all entries came from email. |
+| Foreign-currency reference | Separate per-currency summaries; conversion uses today's reference-rate lookup | Identify conversion as a dated reference, not a historical valuation for the selected month or a booked exchange amount. |
+
+The summary queries all accounts in the currency, whereas the displayed account list filters active accounts. Reconciliation with the visible list therefore requires explicit treatment of inactive accounts; silently excluding their history is not an approved fix. Current-month transactions stop at the next business-day boundary; other months use the full requested month range. Rendered timezone and future-period behavior still need validation.
+
+### Next implementation contract (proposed)
+
+1. Keep existing formulas and records unchanged during the first presentation pass. Rename or explain mixed figures honestly; do not invent a cash total by subtracting estimates without tracing carried estimates and opening history.
+2. Make confirmed income and expenses immediately readable. Explain the period result with all of its actual components, including conditional investment, legacy savings, estimated yield, and net currency-transfer effects.
+3. Replace ambiguous prior-balance copy with explicit carried-availability language and label estimates wherever account/period totals include them.
+4. Retain the approved transfer-based savings model; distinguish historical savings rows rather than deleting, reclassifying, or hiding their financial effect.
+5. Make review counts, currency scopes, active/inactive coverage, and reference-rate dates explicit. Keep account and budget views connected but non-additive.
+6. Validate synthetic scenarios: no activity; rollover only; negative rollover; estimated yield; legacy savings; investment outflow; same-currency and cross-currency transfers; inactive accounts; and zero-denominator alerts. Test failures should identify a scoped behavior change, not authorize historical data repair.
+
+This contract precedes reference-screen design. It is not financial reconciliation, approval of new accounting semantics, or completion of P2.
+
 ## Decisions required before P2 changes
 
 1. Remove the savings transaction type from new-entry flows; use internal transfers into/out of purpose-named wallets. Existing Ahorro ingreso/retiro rows require interpretation and compatibility mapping; do not blindly reclassify or delete them.

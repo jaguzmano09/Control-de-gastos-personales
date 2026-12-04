@@ -190,6 +190,8 @@ Primary input: experience/identity assessment. Supporting findings: F08, F09, F1
 
 ## P5. Redesign and harden the core experience
 
+Dashboard clarity checkpoint — 2026-12-04: [static semantic inspection](product/FINANCIAL_MODEL_PROPOSAL.md#dashboard-semantic-inspection--2026-12-04) traced the current headline, account, category, review, and currency figures. The headline and account amounts include estimated yield and budget rollover; they are not verified cumulative cash balances. The inspection also identifies legacy savings, investment/category differences, active-account scope differences, all-period review counts, and zero-base account alerts. Next: implement scoped, truthful explanations and hierarchy, with synthetic tests for changed behavior, before reference-screen validation. No formulas, records, UI, or P2 completion status changed in this documentation checkpoint.
+
 Objective: apply the approved system to complete financial tasks efficiently and accessibly.
 
 ### Tasks
