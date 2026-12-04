@@ -8,6 +8,7 @@ import { getDashboardAccountAmounts } from '@/lib/finance/dashboard-account'
 import { getDailyCopReferenceRates } from '@/lib/finance/exchange-rates'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
+import { navigate } from 'next/navigation'
 import ChartCard from '@/components/ui/chart-card'
 
 function periodToMonthStart(period?: string) {
@@ -186,7 +187,7 @@ export default async function DashboardHomePage({
         <div className="grid lg:grid-cols-[minmax(17rem,1.1fr)_1.9fr]">
           <div className="origin-dashboard__summary-primary flex flex-col justify-between p-6 text-white sm:p-8">
             <div>
-              <p className="text-sm font-medium text-white/80">Balance del periodo · COP</p>
+              <p className="text-sm font-medium text-white/80">Balance del periodo · COP – incluye ingresos, gastos, ahorros, rollover y rendimiento estimado (no es saldo bancario verificable)</p>
               <p className="mt-3 break-words text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{formatCOP(summary.balance)}</p>
             </div>
             <p className="mt-5 max-w-sm text-sm leading-6 text-white/80">Resultado de ingresos, gastos, ahorro y saldos anteriores en {formatYearMonth(selectedPeriod)}.</p>
