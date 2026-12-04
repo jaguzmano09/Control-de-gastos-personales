@@ -100,12 +100,14 @@ export default function ChartCard({ title, description, data, variant = 'bars' }
               </ResponsiveContainer>
             </div>
           )}
-          <details className="mt-3 text-sm text-ledger-muted">
-            <summary className="cursor-pointer text-ledger-green underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ledger-green">Ver datos del gráfico</summary>
-            <dl className="mt-3 space-y-2">
-              {data.map((item, index) => <div key={`${item.name}-${index}`} className="flex justify-between gap-4"><dt>Día {item.name}</dt><dd className="tabular-nums text-ledger-text">{formatCOP(item.value)}</dd></div>)}
-            </dl>
-          </details>
+          {!sparseDays && (
+            <details className="mt-3 text-sm text-ledger-muted">
+              <summary className="cursor-pointer text-ledger-green underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ledger-green">Ver datos del gráfico</summary>
+              <dl className="mt-3 space-y-2">
+                {data.map((item, index) => <div key={`${item.name}-${index}`} className="flex justify-between gap-4"><dt>Día {item.name}</dt><dd className="tabular-nums text-ledger-text">{formatCOP(item.value)}</dd></div>)}
+              </dl>
+            </details>
+          )}
         </>
       )}
     </article>
