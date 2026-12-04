@@ -53,6 +53,17 @@ This local design sequence refines P4/P5; it does not replace the wider roadmap 
 
 Direction approval is not approval of every visual proposal. Remaining decisions: exact palette, served fonts, motif treatment, image rights/provenance if imagery is used, and reference-screen review. No public promises or user-research results are established here.
 
+### Shared interface audit — 2026-12-04
+
+Source-level observations from the shared stylesheet and reusable dashboard components; this is not a rendered review of the dashboard page.
+
+- `app/globals.css` defines the general ledger palette as CSS variables, while the `.origin-dashboard` rules introduce a second coffee-inspired palette with separate hard-coded colors and shadows. `tailwind.config.ts` exposes only the ledger variables as semantic colors. Before extending the dashboard styling, consolidate these into documented semantic roles without changing the existing visual direction by assumption.
+- `ChartCard` keeps chart values available as text and provides an explicit empty state, which supports comprehension when charts are sparse or unavailable. Its category palette and several chart colors are hard-coded locally, so later token consolidation should include chart series and maintain distinguishable categories.
+- The global reduced-motion rule reduces all transitions and animations to `0.01ms`. Review it against actual interaction feedback so reduced motion removes nonessential movement without making state changes unclear.
+- The configured body stack starts with Inter, but the root layout does not load a font asset. Verify the served font and the `font-serif` fallback in the rendered experience before treating typography as settled.
+
+The dashboard page hierarchy, responsive rendering, contrast, keyboard flow, and empty/error states still require a page-level review at desktop and mobile sizes before implementation decisions are finalized.
+
 ## Working system
 
 | Role | Draft color | Use |
